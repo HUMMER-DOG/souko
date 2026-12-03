@@ -1,0 +1,17 @@
+{
+  "name": "ホヘト 倉庫在庫",
+  "short_name": "倉庫在庫",
+  "description": "ホヘト 倉庫の在庫管理（オフライン）",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#E8ECF0",
+  "theme_color": "#E8ECF0",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
