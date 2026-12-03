@@ -334,6 +334,8 @@ function renderRightBody() {
   if (!b) return;
   closePopover();
   b.dataset.view = state.view;
+  // 아이폰 크기에서는 상품 추가·편집 중에 작업 리스트를 숨겨 입력 칸을 넓게 씀 (CSS)
+  $('.stock')?.classList.toggle('form-mode', state.view === 'add' || state.view === 'edit');
   if (state.view === 'search') renderSearch(b);
   else if (state.view === 'add' || state.view === 'edit') renderForm(b);
   else renderList(b);

@@ -158,10 +158,11 @@ export function renderTopbar() {
   const s = state.screen;
   let left = '';
   if (s === 'stock') {
-    left = `<button class="link" data-act="goHome">${ICON.chevLeft}${t('home')}</button>`;
+    left = `<button class="link back" data-act="goHome" aria-label="${t('home')}">${ICON.chevLeft}<span class="back-text">${t('home')}</span></button>`;
   } else if (s !== 'home') {
     const prev = state.stack[state.stack.length - 1] || 'home';
-    left = `<button class="link" data-act="back">${ICON.chevLeft}${prev === 'home' ? t('home') : t(SCREEN_TITLE[prev])}</button>`;
+    const label = prev === 'home' ? t('home') : t(SCREEN_TITLE[prev]);
+    left = `<button class="link back" data-act="back" aria-label="${label}">${ICON.chevLeft}<span class="back-text">${label}</span></button>`;
   }
   const st = tanto();
   const lang = getLang();

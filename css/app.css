@@ -624,3 +624,84 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 @media (max-width: 760px) {
   .hrow { grid-template-columns: 3.2em 5em 4.6em minmax(0, 1fr); }
 }
+
+/* ---------- 아이폰 크기 (폭 600px 이하) ---------- */
+@media (max-width: 600px) {
+  .topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px; min-height: 50px; padding: var(--sat) 2px 0; }
+  .tb-title { font-size: 16px; overflow: hidden; text-overflow: ellipsis; }
+  .link.back { padding: 0 8px 0 4px; }
+  .link.back .back-text { display: none; }
+  .tb-right { gap: 0; }
+  .tb-right .link { padding: 0 6px; font-size: 15px; }
+  .tb-right .tanto { max-width: 9em; }
+  .banner { padding: 0 2px 0 12px; font-size: 14px; }
+  .banner .link { font-size: 14px; padding: 0 8px; }
+
+  .stock { grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr) auto; }
+  .right { padding: 8px 8px 0; }
+  .right-head { margin-bottom: 8px; }
+  .seg button { padding: 0 12px; font-size: 15px; }
+  .filters { gap: 6px; margin-bottom: 8px; }
+  .chip { min-height: 40px; padding: 0 12px; font-size: 14px; }
+  .utab { min-height: 44px; font-size: 16px; }
+  .left-foot { padding: 6px 12px; }
+  .pts b { font-size: 24px; }
+
+  .actions { gap: 8px; padding: 8px 8px calc(8px + var(--sab)); }
+  .actions .spacer { display: none; }
+  .actions .btn { flex: 1 1 0; min-width: 0; min-height: 52px; padding: 0 6px; font-size: 16px; }
+  .actions .commit { flex: 1.5 1 0; font-size: 18px; }
+
+  .lrow { grid-template-columns: 72px auto minmax(0, 1fr) auto; gap: 2px 10px; min-height: 68px; padding: 6px 10px 6px 6px; margin-bottom: 8px; }
+  .lrow-photo { width: 72px; height: 54px; grid-column: 1; grid-row: 1 / span 2; }
+  .lrow-main { grid-column: 2 / span 2; grid-row: 1; }
+  .lrow-price { grid-column: 2; grid-row: 2; }
+  .lrow-exp { grid-column: 3; grid-row: 2; white-space: normal; }
+  .lrow-qty { grid-column: 4; grid-row: 1 / span 2; }
+  .zoom-ic { width: 22px; height: 22px; right: 3px; bottom: 3px; }
+  .zoom-ic .ic { width: 14px; height: 14px; }
+  .lrow-name { font-size: 16px; }
+  .lrow-price, .lrow-exp { font-size: 13px; }
+  .lrow-qty { min-width: 0; font-size: 13px; }
+  .lrow-qty b { font-size: 20px; }
+  .badge { font-size: 12px; padding: 1px 6px; }
+
+  .searchbar { flex-wrap: wrap; gap: 8px; }
+  .searchbar .select { flex: 1; }
+  .stock.form-mode { grid-template-rows: minmax(0, 1fr); grid-template-areas: "right"; }
+  .stock.form-mode .left, .stock.form-mode .actions { display: none; }
+  .pform { padding-bottom: calc(20px + var(--sab)); }
+  .pform-title { font-size: 18px; margin: 2px 0 10px; }
+  .pform-grid { gap: 12px; }
+  .photo-box { max-height: 220px; margin: 0 auto; }
+  .photo-btns { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  .photo-btns .btn { flex: 1 1 140px; min-height: 50px; }
+  .unit-opt span { min-width: 52px; padding: 0 10px; font-size: 16px; }
+
+  .overlay { padding: max(12px, var(--sat)) 10px max(12px, var(--sab)); }
+  .dlg-title { padding: 14px 14px; font-size: 17px; }
+  .dlg-body { padding: 14px 14px; }
+  .dlg-foot { gap: 8px; padding: 4px 14px 14px; }
+  .dlg-foot .btn { padding: 0 8px; }
+  .sum-row { grid-template-columns: 3.8em minmax(0, 1fr) auto; gap: 6px 8px; font-size: 15px; }
+  .sum-ba { grid-column: 2 / span 2; text-align: left; font-size: 14px; }
+  .tanto-box b { font-size: 20px; }
+  .staff-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+  .zoom-cap { font-size: 15px; padding: 10px 12px; }
+
+  .page-wrap { padding: 12px 10px calc(24px + var(--sab)); }
+  .home-grid { grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px auto; }
+  .card { padding: 14px 14px; }
+  .hf { flex: 1 1 40%; }
+  .hf .select { min-width: 0; width: 100%; }
+  .htile { min-height: 120px; font-size: 18px; padding: 8px; text-align: center; }
+  .htile small { font-size: 13px; }
+  .hrow { grid-template-columns: 3em 4.6em minmax(0, 1fr) auto; gap: 2px 8px; padding: 10px 10px; font-size: 15px; }
+  .h-time { grid-column: 1; grid-row: 1; }
+  .hrow .htype { grid-column: 2; grid-row: 1; }
+  .h-name { grid-column: 3; grid-row: 1; }
+  .h-delta { grid-column: 4; grid-row: 1; }
+  .h-ba { grid-column: 2 / span 2; grid-row: 2; font-size: 13px; }
+  .h-staff { grid-column: 4; grid-row: 2; font-size: 13px; text-align: right; max-width: 7em; }
+}
+
