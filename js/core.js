@@ -17,14 +17,13 @@ export const state = {
   history: null,
   tantoId: (() => { try { return localStorage.getItem(TANTO_KEY); } catch { return null; } })(),
   // 재고 화면
-  view: 'tile', // tile | list | search | add | edit
+  view: 'list', // list | search | add | edit
   filter: 'all', // all | soon | zero
   query: '',
   sort: 'name',
   leftTab: 'work', // work | detail
   detailId: null,
   form: null,
-  tilePage: 0,
   highlight: null,
   // 이력 화면
   hist: { productId: '', type: '', period: 'all', limit: 200 },
@@ -247,6 +246,15 @@ export function saveWorklistSoon() {
   saveTimer = setTimeout(() => { db.setMeta('worklist', state.worklist).catch(reportError); }, 300);
 }
 
+// ---------- 단위 ----------
+// 상품마다 세는 단위. 예전 데이터(단위 없음)는 「個」
+export const UNITS = ['pcs', 'box', 'bag', 'pack', 'bottle'];
+const UNIT_JA = { pcs: '個', box: '箱', bag: '袋', pack: 'パック', bottle: '本' };
+export const unitOf = (x) => (x && UNITS.includes(x.unit) ? x.unit : 'pcs');
+export const unitLabel = (u) => t('unit_' + (UNITS.includes(u) ? u : 'pcs'));
+export const unitJa = (u) => UNIT_JA[u] || '個'; // 그룹 채팅 문장용 (항상 일본어)
+export const uSmall = (u) => `<small class="u">${unitLabel(u)}</small>`;
+
 // ---------- 이력 표시 도우미 ----------
 export function typeLabel(type) {
   return t({ in: 'typeIn', out: 'typeOut', adjust: 'typeAdjustShort', create: 'typeCreate', delete: 'typeDelete' }[type] || type);
@@ -305,7 +313,7 @@ export function busy(message) {
   return openModal(`<div class="dlg-body center"><div class="spinner"></div><p class="msg" data-x="msg">${esc(message)}</p></div>`, { dismissable: false });
 }
 
-// ---------- 팝오버 (타일에서 나오는 말풍선) ----------
+// ---------- 팝오버 (리스트 줄을 누르면 나오는 말풍선) ----------
 let pop = null;
 export function closePopover() {
   if (!pop) return;

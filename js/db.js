@@ -115,6 +115,7 @@ function histEntry(type, p, before, after, staff, at) {
     id: uid('h'), at, type,
     productId: p.id, productName: p.name,
     delta: after - before, before, after,
+    unit: p.unit || 'pcs',                // 기록 당시 단위
     staffId: staff.id, staffName: staff.name,
   };
 }
@@ -126,6 +127,7 @@ export function createProduct(fields, photo, staff, qty) {
     id: uid('p'),
     name: fields.name,
     qty,
+    unit: fields.unit || 'pcs',
     price: fields.price,
     expiry: fields.expiry,
     note: fields.note,
@@ -199,7 +201,7 @@ export function applyWorklist(lines, staff) {
         }
         sim.set(p.id, after);
         c.st.history.add(histEntry(ln.type, p, before, after, staff, at));
-        results.push({ productId: p.id, name: p.name, type: ln.type, qty: ln.qty, before, after });
+        results.push({ productId: p.id, name: p.name, unit: p.unit || 'pcs', type: ln.type, qty: ln.qty, before, after });
       }
       for (const [id, q] of sim) {
         const p = prods.get(id);

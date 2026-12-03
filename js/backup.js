@@ -94,14 +94,16 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LINE_TYPES = ['in', 'out', 'adjust'];
 const HIST_TYPES = ['in', 'out', 'adjust', 'create', 'delete'];
+const UNIT_KEYS = ['pcs', 'box', 'bag', 'pack', 'bottle'];
+const okUnit = (u) => u === undefined || UNIT_KEYS.includes(u);
 
 const vProduct = (p) => p && isId(p.id) && isStr(p.name) && p.name.trim() !== '' && isInt0(p.qty) &&
   (p.price === null || isInt0(p.price)) && (p.expiry === null || (isStr(p.expiry) && DATE.test(p.expiry))) &&
-  isStr(p.note) && (p.photoId === null || isId(p.photoId)) && isNum(p.createdAt) && isNum(p.updatedAt);
+  isStr(p.note) && (p.photoId === null || isId(p.photoId)) && isNum(p.createdAt) && isNum(p.updatedAt) && okUnit(p.unit);
 const vPhoto = (p) => p && isId(p.id) && isStr(p.type) && p.type.startsWith('image/') && isStr(p.data) && p.data.length > 0;
 const vHist = (h) => h && isId(h.id) && isNum(h.at) && HIST_TYPES.includes(h.type) && isId(h.productId) &&
   isStr(h.productName) && Number.isInteger(h.delta) && isInt0(h.before) && isInt0(h.after) &&
-  isStr(h.staffId) && isStr(h.staffName);
+  isStr(h.staffId) && isStr(h.staffName) && okUnit(h.unit);
 const vStaff = (s) => s && isId(s.id) && isStr(s.name) && s.name.trim() !== '' && isNum(s.order);
 const vLine = (l) => l && isId(l.id) && isId(l.productId) && LINE_TYPES.includes(l.type) &&
   (l.qty === null || isInt0(l.qty)) && (l.name === undefined || isStr(l.name));

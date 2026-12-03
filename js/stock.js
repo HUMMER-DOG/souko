@@ -1,8 +1,9 @@
-// 재고 화면: 왼쪽 작업 리스트/상세, 오른쪽 타일·리스트·검색·상품 추가, 아래 버튼 줄
+// 재고 화면: 왼쪽 작업 리스트/상세, 오른쪽 리스트·검색·상품 추가, 아래 버튼 줄
 import {
   state, registerScreen, on, renderMain, renderTopbar, renderBanners, openModal, confirmDialog,
   openPopover, closePopover, toast, pickStaff, requireTanto, tanto, setTanto, saveWorklist, saveWorklistSoon,
   loadData, thumbUrl, go, copyText, reportError, typeLabel, deltaText,
+  UNITS, unitOf, unitLabel, unitJa, uSmall,
 } from './core.js';
 import * as db from './db.js';
 import { t } from './i18n.js';
@@ -123,8 +124,9 @@ function subText(r) {
   const type = t(r.ln.type === 'in' ? 'typeIn' : r.ln.type === 'out' ? 'typeOut' : 'typeAdjust');
   if (r.err === 'deleted') return `${type} · ${t('errDeleted')}`;
   if (r.err === 'qty') return `${type} · ${t(r.ln.type === 'adjust' ? 'errQtyAdj' : 'errQty')}`;
-  if (r.err === 'over') return `${type} · ${t('errOver', { n: r.before })}`;
-  return `${type} · ${t('warehouse')} ${r.before} → <b>${r.after}</b>`;
+  const u = unitLabel(unitOf(r.p));
+  if (r.err === 'over') return `${type} · ${t('errOver', { n: r.before + u })}`;
+  return `${type} · ${t('warehouse')} ${r.before}${u} → <b>${r.after}${u}</b>`;
 }
 
 function lineHtml(r) {
@@ -234,7 +236,7 @@ function renderDetail() {
         ${url ? `<img src="${url}" alt="">` : `<span class="ph-empty">${ICON.image}<small>${t('noPhoto')}</small></span>`}
       </button>
       <h2 class="detail-name">${esc(p.name)}</h2>
-      <div class="detail-qty ${p.qty === 0 ? 'zero' : ''}"><span>${t('warehouse')}</span><b>${p.qty}</b><span>${t('pieces')}</span></div>
+      <div class="detail-qty ${p.qty === 0 ? 'zero' : ''}"><span>${t('warehouse')}</span><b>${p.qty}</b><span>${unitLabel(unitOf(p))}</span></div>
       ${p.qty === 0 ? `<div class="nostock">${t('noStock')}</div>
         <button class="btn small zero-share" data-act="copyZero" data-id="${p.id}">${ICON.copy}${t('zeroShareBtn')}</button>` : ''}
       <dl class="kv">
@@ -260,7 +262,7 @@ function renderDetail() {
     if (!ul) return;
     list.sort((a, b) => b.at - a.at);
     ul.innerHTML = list.slice(0, 5).map((h) => `
-      <li><span class="mh-date">${fmtDate(h.at)} ${fmtTime(h.at)}</span><span class="htype ${h.type}">${typeLabel(h.type)}</span><span class="mh-delta">${deltaText(h)}</span><span class="mh-staff">${esc(h.staffName)}</span></li>`).join('')
+      <li><span class="mh-date">${fmtDate(h.at)} ${fmtTime(h.at)}</span><span class="htype ${h.type}">${typeLabel(h.type)}</span><span class="mh-delta">${deltaText(h)}${uSmall(h.unit)}</span><span class="mh-staff">${esc(h.staffName)}</span></li>`).join('')
       || `<li class="muted">${t('noHistory')}</li>`;
   }).catch(reportError);
 }
@@ -282,7 +284,8 @@ on('zoomPhoto', async (el) => {
   const rec = await db.getPhoto(p.photoId);
   if (!rec) return;
   const url = URL.createObjectURL(rec.full);
-  const m = openModal(`<button class="zoom" data-x="z" aria-label="${t('close')}"><img src="${url}" alt="${esc(p.name)}"></button>`, {
+  const m = openModal(`<button class="zoom" data-x="z" aria-label="${t('close')}"><img src="${url}" alt="${esc(p.name)}">
+    <span class="zoom-cap"><b>${esc(p.name)}</b><span>${t('warehouse')} ${p.qty}${unitLabel(unitOf(p))}</span></span></button>`, {
     wide: true,
     onClose: () => URL.revokeObjectURL(url),
   });
@@ -299,7 +302,6 @@ export function badgeHtml(st, inline) {
 
 // ---------- 오른쪽: 보기 전환 탭 ----------
 const VIEWS = [
-  ['tile', 'tabTile', 'grid'],
   ['list', 'tabList', 'list'],
   ['search', 'tabSearch', 'search'],
   ['add', 'tabAdd', 'plus'],
@@ -327,21 +329,14 @@ on('view', (el) => {
   }
 });
 
-let ro = null;
-let lastGrid = '';
 function renderRightBody() {
   const b = $('#rightBody');
   if (!b) return;
-  if (ro) {
-    ro.disconnect();
-    ro = null;
-  }
   closePopover();
   b.dataset.view = state.view;
-  if (state.view === 'tile') renderTiles(b);
-  else if (state.view === 'list') renderList(b);
-  else if (state.view === 'search') renderSearch(b);
-  else renderForm(b);
+  if (state.view === 'search') renderSearch(b);
+  else if (state.view === 'add' || state.view === 'edit') renderForm(b);
+  else renderList(b);
 }
 
 // ---------- 필터·정렬 ----------
@@ -379,126 +374,11 @@ function filtersHtml() {
 }
 on('filter', (el) => {
   state.filter = el.dataset.f;
-  state.tilePage = 0;
   renderRightBody();
 });
 
-// ---------- 타일 ----------
-function tileHtml(p) {
-  const st = expiryStatus(p.expiry);
-  const url = thumbUrl(p.photoId);
-  return `
-    <button class="tile ${p.qty === 0 ? 'zero' : ''} ${url ? 'has-photo' : 'no-photo'}" data-act="tile" data-id="${p.id}">
-      ${url ? `<span class="tile-photo"><img src="${url}" alt="" draggable="false"></span>` : ''}
-      ${badgeHtml(st)}
-      <span class="tile-name"><span class="clamp">${esc(p.name)}</span></span>
-      <span class="tile-qty">${t('warehouse')} <b>${p.qty}</b></span>
-      ${p.note ? `<span class="tile-note" title="${esc(t('note'))}">${ICON.note}</span>` : ''}
-    </button>`;
-}
-
-function emptyOverlay(count) {
-  if (!state.products.length) {
-    return `<div class="empty-over"><p>${t('noProducts')}</p><button class="btn primary" data-act="view" data-view="add">${ICON.plus}${t('tabAdd')}</button></div>`;
-  }
-  if (!count) return `<div class="empty-over"><p>${t('noMatch')}</p></div>`;
-  return '';
-}
-
-function renderTiles(b) {
-  const items = filtered();
-  b.innerHTML = `${filtersHtml()}
-    <div class="tiles-wrap"><div class="pager" id="pager"></div>${emptyOverlay(items.length)}</div>
-    <div class="hscroll" id="hscroll"><div class="hthumb"></div></div>`;
-  lastGrid = '';
-  const pager = $('#pager');
-  const update = bindScrollbar(pager, $('#hscroll'));
-  ro = new ResizeObserver(() => layoutTiles(update));
-  ro.observe(pager);
-  layoutTiles(update);
-}
-
-// POS처럼 한 화면(페이지)씩 가로로 넘김. 칸 수는 화면 크기에 맞춰 계산
-function layoutTiles(update) {
-  const pager = $('#pager');
-  if (!pager) return;
-  const w = pager.clientWidth;
-  const h = pager.clientHeight;
-  if (!w || !h) return;
-  const gap = 10;
-  const cols = Math.max(2, Math.floor((w - 4 + gap) / (136 + gap)));
-  const rows = Math.max(1, Math.floor((h - 8 + gap) / (122 + gap)));
-  const items = filtered();
-  const key = `${cols}x${rows}:${items.map((p) => p.id).join(',')}`;
-  if (key === lastGrid) {
-    update();
-    return;
-  }
-  lastGrid = key;
-  const per = cols * rows;
-  const pages = Math.max(1, Math.ceil(items.length / per));
-  let html = '';
-  for (let pi = 0; pi < pages; pi++) {
-    html += `<div class="page" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))">`;
-    for (let i = 0; i < per; i++) {
-      const p = items[pi * per + i];
-      html += p ? tileHtml(p) : '<div class="tile empty" aria-hidden="true"></div>';
-    }
-    html += '</div>';
-  }
-  pager.innerHTML = html;
-  state.tilePage = Math.min(state.tilePage, pages - 1);
-  pager.scrollLeft = state.tilePage * pager.clientWidth;
-  update();
-}
-
-function bindScrollbar(pager, track) {
-  const thumb = track.firstElementChild;
-  const update = () => {
-    const sw = pager.scrollWidth;
-    const cw = pager.clientWidth;
-    const tw = track.clientWidth;
-    const thw = Math.max(48, tw * Math.min(1, cw / Math.max(1, sw)));
-    const max = sw - cw;
-    const x = max > 0 ? (pager.scrollLeft / max) * (tw - thw) : 0;
-    thumb.style.width = `${thw}px`;
-    thumb.style.transform = `translateX(${x}px)`;
-  };
-  pager.addEventListener('scroll', () => {
-    update();
-    state.tilePage = Math.round(pager.scrollLeft / Math.max(1, pager.clientWidth));
-  }, { passive: true });
-  let drag = null;
-  thumb.addEventListener('pointerdown', (e) => {
-    drag = { x: e.clientX, s: pager.scrollLeft };
-    thumb.setPointerCapture(e.pointerId);
-    pager.classList.add('dragging');
-    e.stopPropagation();
-  });
-  thumb.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    const room = Math.max(1, track.clientWidth - thumb.offsetWidth);
-    pager.scrollLeft = drag.s + (e.clientX - drag.x) * ((pager.scrollWidth - pager.clientWidth) / room);
-  });
-  const end = () => {
-    if (!drag) return;
-    drag = null;
-    pager.classList.remove('dragging');
-    const page = Math.round(pager.scrollLeft / Math.max(1, pager.clientWidth));
-    pager.scrollTo({ left: page * pager.clientWidth, behavior: 'smooth' });
-  };
-  thumb.addEventListener('pointerup', end);
-  thumb.addEventListener('pointercancel', end);
-  track.addEventListener('pointerdown', (e) => {
-    if (e.target !== track) return;
-    const r = thumb.getBoundingClientRect();
-    pager.scrollBy({ left: (e.clientX < r.left ? -1 : 1) * pager.clientWidth, behavior: 'smooth' });
-  });
-  return update;
-}
-
-// 타일·줄을 누르면 말풍선
-on('tile', (el) => {
+// 상품 줄을 누르면 말풍선
+on('pickProduct', (el) => {
   const p = product(el.dataset.id);
   if (!p) return;
   el.classList.add('picked');
@@ -515,17 +395,24 @@ function rowHtml(p) {
   const st = expiryStatus(p.expiry);
   const url = thumbUrl(p.photoId);
   return `
-    <button class="lrow ${p.qty === 0 ? 'zero' : ''}" data-act="tile" data-id="${p.id}">
-      <span class="lrow-photo">${url ? `<img src="${url}" alt="" loading="lazy">` : ICON.image}</span>
+    <div class="lrow ${p.qty === 0 ? 'zero' : ''}" role="button" tabindex="0" data-act="pickProduct" data-id="${p.id}">
+      ${url
+        ? `<button type="button" class="lrow-photo zoomable" data-act="zoomPhoto" data-id="${p.id}" aria-label="${t('zoom')}"><img src="${url}" alt="" loading="lazy"><span class="zoom-ic">${ICON.search}</span></button>`
+        : `<span class="lrow-photo">${ICON.image}</span>`}
       <span class="lrow-main"><span class="lrow-name">${esc(p.name)}</span>${p.note ? `<span class="lrow-note">${ICON.note}<span>${esc(p.note)}</span></span>` : ''}</span>
       <span class="lrow-price">${p.price != null ? yen(p.price) : '—'}</span>
       <span class="lrow-exp ${st && st.kind === 'expired' ? 'red' : ''}">${p.expiry ? fmtDate(p.expiry) : t('noExpiry')}${badgeHtml(st, true)}</span>
-      <span class="lrow-qty">${t('warehouse')} <b>${p.qty}</b></span>
-    </button>`;
+      <span class="lrow-qty">${t('warehouse')} <b>${p.qty}</b>${uSmall(unitOf(p))}</span>
+    </div>`;
+}
+function emptyRows() {
+  return state.products.length
+    ? `<div class="empty-note"><p>${t('noMatch')}</p></div>`
+    : `<div class="empty-note"><p>${t('noProducts')}</p><button class="btn primary" data-act="view" data-view="add">${ICON.plus}${t('tabAdd')}</button></div>`;
 }
 function renderList(b) {
   const items = filtered();
-  b.innerHTML = `${filtersHtml()}<div class="rows">${items.map(rowHtml).join('') || `<div class="empty-note"><p>${state.products.length ? t('noMatch') : t('noProducts')}</p></div>`}</div>`;
+  b.innerHTML = `${filtersHtml()}<div class="rows">${items.map(rowHtml).join('') || emptyRows()}</div>`;
 }
 function renderSearch(b) {
   b.innerHTML = `
@@ -542,7 +429,7 @@ function renderResults() {
   const r = $('#results');
   if (!r) return;
   const items = filtered();
-  r.innerHTML = items.map(rowHtml).join('') || `<div class="empty-note"><p>${state.products.length ? t('noMatch') : t('noProducts')}</p></div>`;
+  r.innerHTML = items.map(rowHtml).join('') || emptyRows();
 }
 on('query', (el) => {
   state.query = el.value;
@@ -563,14 +450,14 @@ function renderForm(b) {
   const p = f.mode === 'edit' ? product(f.id) : null;
   if (f.mode === 'edit' && !p) {
     state.form = null;
-    state.view = 'tile';
+    state.view = 'list';
     renderRightHead();
     renderRightBody();
     return;
   }
   const v = p
-    ? { name: p.name, price: p.price ?? '', expiry: p.expiry ?? '', note: p.note || '', qty: '0' }
-    : { name: '', price: '', expiry: '', note: '', qty: '0' };
+    ? { name: p.name, price: p.price ?? '', expiry: p.expiry ?? '', note: p.note || '', qty: '0', unit: unitOf(p) }
+    : { name: '', price: '', expiry: '', note: '', qty: '0', unit: 'pcs' };
   // 다른 화면에 다녀오거나 언어를 바꿔도 입력 중인 값이 남도록
   if (f.values) Object.assign(v, f.values);
   b.innerHTML = `
@@ -595,12 +482,15 @@ function renderForm(b) {
             <input class="input" name="price" inputmode="numeric" pattern="[0-9]*" value="${esc(v.price)}" maxlength="9"></label>
           <div class="field"><span>${t('expiry')}</span>
             <div class="inline-row"><input class="input" type="date" name="expiry" value="${esc(v.expiry)}" aria-label="${t('expiry')}"><button type="button" class="link" data-act="clearExpiry">${t('clear')}</button></div>
-            <small class="hint">${t('expiryHint')}</small></div>
+            <small class="hint expiry-info" id="expiryInfo">${expiryInfoHtml(v.expiry)}</small></div>
           <label class="field"><span>${t('note')}</span>
             <textarea class="input" name="note" rows="3" maxlength="500" placeholder="${t('notePh')}">${esc(v.note)}</textarea></label>
+          <div class="field"><span>${t('unit')}</span>
+            <div class="unit-seg" role="radiogroup" aria-label="${t('unit')}">${UNITS.map((u) => `<label class="unit-opt"><input type="radio" name="unit" value="${u}" ${v.unit === u ? 'checked' : ''}><span>${unitLabel(u)}</span></label>`).join('')}</div>
+            <small class="hint">${t(f.mode === 'edit' ? 'unitChangeHint' : 'unitHint')}</small></div>
           ${f.mode === 'add'
             ? `<div class="field"><span>${t('initialQty')}</span>
-                <div class="inline-row"><button type="button" class="step" data-act="formStep" data-d="-1" aria-label="-1">${ICON.minus}</button><input class="qty" name="qty" inputmode="numeric" pattern="[0-9]*" value="${esc(v.qty)}" aria-label="${t('initialQty')}"><button type="button" class="step" data-act="formStep" data-d="1" aria-label="+1">${ICON.plus}</button></div>
+                <div class="inline-row"><button type="button" class="step" data-act="formStep" data-d="-1" aria-label="-1">${ICON.minus}</button><input class="qty" name="qty" inputmode="numeric" pattern="[0-9]*" value="${esc(v.qty)}" aria-label="${t('initialQty')}"><button type="button" class="step" data-act="formStep" data-d="1" aria-label="+1">${ICON.plus}</button><span class="qty-unit" id="qtyUnit">${unitLabel(v.unit)}</span></div>
                 <small class="hint">${t('initialQtyHint')}</small></div>`
             : `<p class="hint box">${ICON.info}${t('qtyNote')}</p>`}
         </div>
@@ -621,12 +511,33 @@ function captureForm() {
     const el = form.elements.namedItem(n);
     return el ? el.value : '';
   };
-  state.form.values = { name: g('name'), price: g('price'), expiry: g('expiry'), note: g('note'), qty: g('qty') || '0' };
+  state.form.values = { name: g('name'), price: g('price'), expiry: g('expiry'), note: g('note'), qty: g('qty') || '0', unit: g('unit') || 'pcs' };
 }
 for (const type of ['input', 'change']) {
   document.addEventListener(type, (e) => {
-    if (e.target instanceof Element && e.target.closest('#pform')) captureForm();
+    if (!(e.target instanceof Element) || !e.target.closest('#pform')) return;
+    captureForm();
+    if (e.target.name === 'expiry') updateExpiryInfo();
+    if (e.target.name === 'unit') {
+      const q = $('#qtyUnit');
+      if (q) q.textContent = unitLabel(e.target.value);
+    }
   });
+}
+// 날짜 선택 창은 기기 언어로 나오므로, 고른 날짜를 앱 언어로 한 줄 더 보여 준다
+function expiryInfoHtml(iso) {
+  const st = iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? expiryStatus(iso) : null;
+  if (!st) return esc(t('expiryHint'));
+  const rel = st.kind === 'expired'
+    ? `${t('expired')} · ${t('daysAgo', { n: -st.days })}`
+    : st.days === 0 ? t('dueToday') : t('daysLeft', { n: st.days });
+  const cls = st.kind === 'expired' ? 'exp' : st.kind === 'soon' ? 'soon' : '';
+  return `<span class="${cls}">${esc(t('expiryInfo', { date: fmtDate(iso), rel }))}</span>`;
+}
+function updateExpiryInfo() {
+  const el = $('#expiryInfo');
+  const input = document.querySelector('#pform [name=expiry]');
+  if (el && input) el.innerHTML = expiryInfoHtml(input.value);
 }
 function renderPhotoBox() {
   const box = $('#photoBox');
@@ -676,6 +587,7 @@ on('clearExpiry', () => {
   const i = document.querySelector('#pform [name=expiry]');
   if (i) i.value = '';
   captureForm();
+  updateExpiryInfo();
 });
 on('formStep', (el) => {
   const i = document.querySelector('#pform [name=qty]');
@@ -686,7 +598,7 @@ on('cancelForm', () => {
   const f = state.form;
   releaseFormPhoto();
   state.form = null;
-  state.view = 'tile';
+  state.view = 'list';
   if (f && f.mode === 'edit') {
     state.detailId = f.id;
     state.leftTab = 'detail';
@@ -708,7 +620,8 @@ on('saveProduct', async (form) => {
   }
   let expiry = String(fd.get('expiry') || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) expiry = null;
-  const fields = { name, price: toInt(fd.get('price')), expiry, note: String(fd.get('note') || '').trim() };
+  const unit = UNITS.includes(String(fd.get('unit'))) ? String(fd.get('unit')) : 'pcs';
+  const fields = { name, price: toInt(fd.get('price')), expiry, note: String(fd.get('note') || '').trim(), unit };
   const photo = f.photo === undefined ? undefined : f.photo ? { full: f.photo.full, thumb: f.photo.thumb } : null;
   const btn = $('#formSave');
   let id;
@@ -740,7 +653,7 @@ on('saveProduct', async (form) => {
   releaseFormPhoto();
   await loadData();
   state.form = null;
-  state.view = 'tile';
+  state.view = 'list';
   state.detailId = id;
   state.leftTab = 'detail';
   renderMain();
@@ -765,7 +678,7 @@ on('deleteProduct', async (el) => {
   if (state.worklist.length !== n) await saveWorklist();
   releaseFormPhoto();
   state.form = null;
-  state.view = 'tile';
+  state.view = 'list';
   state.detailId = null;
   await loadData();
   renderMain();
@@ -909,7 +822,7 @@ function confirmCommit(ev, staff) {
     let cur = staff;
     const rows = ev.res.map((r) => `
       <li class="sum-row"><span class="htype ${r.ln.type}">${typeLabel(r.ln.type)}</span><span class="sum-name">${esc(r.p.name)}</span>
-      <span class="sum-qty">${r.ln.type === 'adjust' ? '' : r.ln.qty}</span><span class="sum-ba">${r.before} → <b>${r.after}</b></span></li>`).join('');
+      <span class="sum-qty">${r.ln.type === 'adjust' ? '' : r.ln.qty + uSmall(unitOf(r.p))}</span><span class="sum-ba">${r.before} → <b>${r.after}</b>${uSmall(unitOf(r.p))}</span></li>`).join('');
     const m = openModal(`
       <div class="dlg-title">${t('confirmTitle')}</div>
       <div class="dlg-body">
@@ -939,7 +852,7 @@ function shareText(results, staff, at) {
   for (const r of results) {
     finalAfter.set(r.productId, r.after);
     if (r.type !== 'out') continue;
-    const o = outs.get(r.productId) || { name: r.name, qty: 0 };
+    const o = outs.get(r.productId) || { name: r.name, qty: 0, u: unitJa(r.unit) };
     o.qty += r.qty;
     outs.set(r.productId, o);
   }
@@ -951,13 +864,13 @@ function shareText(results, staff, at) {
     const after = finalAfter.get(pid);
     return after === 0
       ? `【倉庫在庫】${o.name} の倉庫分を全て店内へ移しました（${who}）`
-      : `【倉庫在庫】${o.name} を${o.qty}個店内へ移しました（倉庫残り${after}個／${who}）`;
+      : `【倉庫在庫】${o.name} を${o.qty}${o.u}店内へ移しました（倉庫残り${after}${o.u}／${who}）`;
   }
   return [
     `【倉庫在庫】店内へ移しました（${who}）`,
     ...list.map(([pid, o]) => {
       const after = finalAfter.get(pid);
-      return after === 0 ? `・${o.name} 全て（倉庫在庫なし）` : `・${o.name} ${o.qty}個（倉庫残り${after}個）`;
+      return after === 0 ? `・${o.name} 全て（倉庫在庫なし）` : `・${o.name} ${o.qty}${o.u}（倉庫残り${after}${o.u}）`;
     }),
   ].join('\n');
 }

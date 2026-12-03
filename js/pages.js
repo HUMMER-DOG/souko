@@ -1,7 +1,7 @@
 // 홈(메뉴) / 이력 / 스태프 관리 / 백업 화면
 import {
   state, registerScreen, on, render, renderMain, renderTopbar, renderBanners, openModal, confirmDialog, busy,
-  toast, setTanto, loadData, go, backupStatus, typeLabel, deltaText, reportError,
+  toast, setTanto, loadData, go, backupStatus, typeLabel, deltaText, reportError, uSmall,
 } from './core.js';
 import * as db from './db.js';
 import { t, setLang } from './i18n.js';
@@ -84,9 +84,9 @@ function renderHistBody() {
       <div class="hrow">
         <span class="h-time">${fmtTime(e.at)}</span>
         <span class="htype ${e.type}">${typeLabel(e.type)}</span>
-        <span class="h-delta ${e.delta < 0 ? 'neg' : 'pos'}">${deltaText(e)}</span>
+        <span class="h-delta ${e.delta < 0 ? 'neg' : 'pos'}">${deltaText(e)}${uSmall(e.unit)}</span>
         <span class="h-name">${esc(e.productName)}</span>
-        <span class="h-ba">${e.before} → ${e.after}</span>
+        <span class="h-ba">${e.before} → ${e.after}${uSmall(e.unit)}</span>
         <span class="h-staff">${esc(e.staffName)}</span>
       </div>`;
   }
@@ -301,7 +301,7 @@ on('restorePicked', async (el) => {
   }
   setLang(prep.lang);
   Object.assign(state, {
-    view: 'tile', filter: 'all', query: '', leftTab: 'work', detailId: null, form: null, tilePage: 0,
+    view: 'list', filter: 'all', query: '', leftTab: 'work', detailId: null, form: null,
     hist: { productId: '', type: '', period: 'all', limit: 200 },
   });
   await loadData({ withWorklist: true });
