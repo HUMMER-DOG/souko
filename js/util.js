@@ -43,12 +43,15 @@ export function daysUntil(expiry) {
   const [y, m, d] = expiry.split('-').map(Number);
   return dayNumber(y, m, d) - todayNumber();
 }
-// expired: 기한 지남 / soon: 오늘~7일 이내 / ok
+// expired: 기한 지남 / soon: 기한까지 3개월 미만 / ok
+export const SOON_MONTHS = 3;
 export function expiryStatus(expiry) {
   const n = daysUntil(expiry);
   if (n == null || Number.isNaN(n)) return null;
   if (n < 0) return { kind: 'expired', days: n };
-  if (n <= 7) return { kind: 'soon', days: n };
+  const now = new Date();
+  const limit = dayNumber(now.getFullYear(), now.getMonth() + 1 + SOON_MONTHS, now.getDate()) - todayNumber(now);
+  if (n < limit) return { kind: 'soon', days: n };
   return { kind: 'ok', days: n };
 }
 

@@ -358,8 +358,10 @@ function renderRightBody() {
 const SORTS = [['name', 'sortName'], ['box', 'sortBox'], ['expiry', 'sortExpiry'], ['qty', 'sortQty'], ['updated', 'sortUpdated']];
 function filtered() {
   let a = state.products.slice();
-  if (state.filter === 'soon') a = a.filter((p) => { const s = expiryStatus(p.expiry); return s && s.kind !== 'ok'; });
+  if (state.filter === 'soon') a = a.filter(isSoon);
   else if (state.filter === 'zero') a = a.filter((p) => p.qty === 0);
+  else if (state.filter === 'in') a = a.filter((p) => p.qty > 0);
+  else if (state.filter === 'supply') a = a.filter(isSupply);
   if (state.view === 'search') {
     const q = normalize(state.query.trim());
     if (q) a = a.filter((p) => normalize(`${p.name} ${p.note || ''} ${p.box || ''}`).includes(q));
@@ -376,18 +378,22 @@ function filtered() {
   }[state.sort] || byName;
   return a.sort(cmp);
 }
+// 기한 지남 또는 3개월 미만 남음
+const isSoon = (p) => { const s = expiryStatus(p.expiry); return !!s && s.kind !== 'ok'; };
 function filtersHtml() {
-  let soon = 0;
-  let zero = 0;
-  for (const p of state.products) {
-    const s = expiryStatus(p.expiry);
-    if (s && s.kind !== 'ok') soon++;
-    if (p.qty === 0) zero++;
-  }
+  const ps = state.products;
+  const n = {
+    in: ps.filter((p) => p.qty > 0).length,
+    zero: ps.filter((p) => p.qty === 0).length,
+    soon: ps.filter(isSoon).length,
+    supply: ps.filter(isSupply).length,
+  };
   const f = state.filter;
-  const chip = (k, label, n, cls = '') =>
-    `<button class="chip ${cls} ${f === k ? 'on' : ''}" aria-pressed="${f === k}" data-act="filter" data-f="${k}">${label}${n != null ? `<span class="n">${n}</span>` : ''}</button>`;
-  return `<div class="filters">${chip('all', t('filterAll'))}${chip('soon', t('filterSoon'), soon, soon ? 'warn' : '')}${chip('zero', t('filterZero'), zero, zero ? 'danger' : '')}</div>`;
+  const chip = (k, label, c, cls = '') =>
+    `<button class="chip ${cls} ${f === k ? 'on' : ''}" aria-pressed="${f === k}" data-act="filter" data-f="${k}">${label}${c != null ? `<span class="n">${c}</span>` : ''}</button>`;
+  const note = f === 'soon' ? t('soonNote') : f === 'supply' ? t('supplyNote') : '';
+  return `<div class="filters">${chip('all', t('filterAll'))}${chip('in', t('filterIn'), n.in)}${chip('zero', t('filterZero'), n.zero, n.zero ? 'danger' : '')}${chip('soon', t('filterSoon'), n.soon, n.soon ? 'warn' : '')}${chip('supply', t('filterSupply'), n.supply)}</div>
+    ${note ? `<p class="filter-note">${ICON.info}${note}</p>` : ''}`;
 }
 on('filter', (el) => {
   state.filter = el.dataset.f;
@@ -423,13 +429,26 @@ function rowHtml(p) {
     </div>`;
 }
 function emptyRows() {
+  const byFilter = { soon: 'emptySoon', in: 'emptyIn', zero: 'emptyZero', supply: 'emptySupply' }[state.filter];
+  const searching = state.view === 'search' && state.query.trim();
   return state.products.length
-    ? `<div class="empty-note"><p>${t('noMatch')}</p></div>`
+    ? `<div class="empty-note"><p>${t(byFilter && !searching ? byFilter : 'noMatch')}</p></div>`
     : `<div class="empty-note"><p>${t('noProducts')}</p><button class="btn primary" data-act="view" data-view="add">${ICON.plus}${t('tabAdd')}</button></div>`;
 }
 function renderList(b) {
   const items = filtered();
   b.innerHTML = `${filtersHtml()}<div class="rows">${items.map(rowHtml).join('') || emptyRows()}</div>`;
+  showActiveChip(b);
+}
+// 아이폰처럼 좁아서 필터 줄이 옆으로 넘칠 때, 고른 필터가 화면 안에 보이게
+function showActiveChip(b) {
+  const bar = b.querySelector('.filters');
+  const on = bar && bar.querySelector('.chip.on');
+  if (!on || bar.scrollWidth <= bar.clientWidth) return;
+  const left = on.offsetLeft - bar.offsetLeft;
+  if (left < bar.scrollLeft || left + on.offsetWidth > bar.scrollLeft + bar.clientWidth) {
+    bar.scrollLeft = left - (bar.clientWidth - on.offsetWidth) / 2;
+  }
 }
 function renderSearch(b) {
   b.innerHTML = `
@@ -441,6 +460,7 @@ function renderSearch(b) {
     ${filtersHtml()}
     <div class="rows" id="results"></div>`;
   renderResults();
+  showActiveChip(b);
 }
 function renderResults() {
   const r = $('#results');

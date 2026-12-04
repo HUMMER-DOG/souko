@@ -18,7 +18,7 @@ export const state = {
   tantoId: (() => { try { return localStorage.getItem(TANTO_KEY); } catch { return null; } })(),
   // 재고 화면
   view: 'list', // list | search | add | edit
-  filter: 'all', // all | soon | zero
+  filter: 'all', // all | in | zero | soon | supply
   query: '',
   sort: 'name',
   leftTab: 'work', // work | detail

@@ -629,6 +629,10 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   .hrow { grid-template-columns: 3.2em 5em 4.6em minmax(0, 1fr); }
 }
 
+/* 필터 설명 */
+.filter-note { display: flex; align-items: center; gap: 6px; margin: -2px 0 10px; font-size: 14px; color: var(--ink2); }
+.filter-note .ic { width: 16px; height: 16px; flex: none; }
+
 /* 소모품 표시 */
 .supply { display: inline-block; padding: 1px 8px; border-radius: 6px; background: #EEF1F4; color: #3F4650; font-size: 13px; font-weight: 600; line-height: 1.5; }
 
@@ -657,6 +661,9 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   .seg button { padding: 0 12px; font-size: 15px; }
   .filters { gap: 6px; margin-bottom: 8px; }
   .chip { min-height: 40px; padding: 0 12px; font-size: 14px; }
+  .filters { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-left: -8px; margin-right: -8px; padding: 0 8px; }
+  .filters::-webkit-scrollbar { display: none; }
+  .chip { flex: none; }
   .utab { min-height: 44px; font-size: 16px; }
   .left-foot { padding: 6px 12px; }
   .pts b { font-size: 24px; }
