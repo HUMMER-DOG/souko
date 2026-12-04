@@ -380,6 +380,7 @@ h1, h2, h3 { margin: 0; }
 .lrow-note { display: flex; gap: 4px; align-items: center; font-size: 14px; color: var(--ink2); }
 .lrow-note span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lrow-note .ic { width: 16px; height: 16px; }
+.lrow-note b { font-weight: 600; }
 .lrow-price, .lrow-exp { color: var(--ink2); font-size: 15px; white-space: nowrap; }
 .lrow-qty { white-space: nowrap; color: var(--ink2); font-size: 14px; min-width: 5.5em; text-align: right; }
 .lrow-qty b { font-size: 22px; color: var(--ink); font-weight: 600; }

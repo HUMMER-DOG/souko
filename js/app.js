@@ -5,7 +5,7 @@ import {
 import './stock.js';
 import './pages.js';
 import { t, getLang, setLang } from './i18n.js';
-import { openDB, clearZeroExpiryOnce } from './db.js';
+import { openDB, clearZeroFieldsOnce } from './db.js';
 import { todayNumber } from './util.js';
 
 on('goHome', () => go('home'));
@@ -62,7 +62,7 @@ async function boot() {
   document.addEventListener('touchstart', () => {}, { passive: true });
   try {
     await openDB();
-    await clearZeroExpiryOnce().catch((e) => console.error(e));
+    await clearZeroFieldsOnce().catch((e) => console.error(e));
     await loadData({ withWorklist: true });
   } catch (e) {
     console.error(e);

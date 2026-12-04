@@ -422,7 +422,7 @@ function rowHtml(p) {
       ${url
         ? `<button type="button" class="lrow-photo zoomable" data-act="zoomPhoto" data-id="${p.id}" aria-label="${t('zoom')}"><img src="${url}" alt="" loading="lazy"><span class="zoom-ic">${ICON.search}</span></button>`
         : `<span class="lrow-photo">${ICON.image}</span>`}
-      <span class="lrow-main"><span class="lrow-name">${esc(p.name)}${boxChip(p)}</span>${p.note ? `<span class="lrow-note">${ICON.note}<span>${esc(p.note)}</span></span>` : ''}</span>
+      <span class="lrow-main"><span class="lrow-name">${esc(p.name)}${boxChip(p)}</span>${p.note ? `<span class="lrow-note">${ICON.note}<span><b>${t('noteLabel')}</b>${esc(p.note)}</span></span>` : ''}</span>
       <span class="lrow-price">${p.price != null ? yen(p.price) : isSupply(p) ? '' : '—'}</span>
       <span class="lrow-exp ${st && st.kind === 'expired' ? 'red' : ''}">${expText(p)}${badgeHtml(st, true)}</span>
       <span class="lrow-qty">${t('warehouse')} <b>${p.qty}</b>${uSmall(unitOf(p))}</span>
