@@ -517,7 +517,7 @@ function renderForm(b) {
           <p class="field-err" id="nameErr" hidden>${t('nameRequired')}</p>
           <label class="field"><span>${t('boxNo')}</span>
             <input class="input boxno-input" name="box" value="${esc(v.box)}" maxlength="20" placeholder="${t('boxNoPh')}" enterkeyhint="next">
-            <small class="hint">${t('boxNoHint')}</small></label>
+            <small class="hint">${t('boxNoHint')}</small><small class="hint boxno-blank">${t('boxNoBlank')}</small></label>
           <label class="field"><span>${t('priceYen')}</span>
             <input class="input" name="price" inputmode="numeric" pattern="[0-9]*" value="${esc(v.price)}" maxlength="9"></label>
           <div class="field"><span>${t('expiry')}</span>
@@ -531,7 +531,8 @@ function renderForm(b) {
           ${f.mode === 'add'
             ? `<div class="field"><span>${t('initialQty')}</span>
                 <div class="inline-row"><button type="button" class="step" data-act="formStep" data-d="-1" aria-label="-1">${ICON.minus}</button><input class="qty" name="qty" inputmode="numeric" pattern="[0-9]*" value="${esc(v.qty)}" aria-label="${t('initialQty')}"><button type="button" class="step" data-act="formStep" data-d="1" aria-label="+1">${ICON.plus}</button><span class="qty-unit" id="qtyUnit">${unitLabel(v.unit)}</span></div>
-                <small class="hint">${t('initialQtyHint')}</small></div>`
+                <small class="hint">${t('initialQtyHint')}</small>
+                <p class="restock-tip"><span aria-hidden="true">💡</span><span>${t('restockTip')}</span></p></div>`
             : `<p class="hint box">${ICON.info}${t('qtyNote')}</p>`}
         </div>
       </div>
