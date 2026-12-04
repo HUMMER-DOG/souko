@@ -22,6 +22,7 @@ export const ICON = {
   x: s('<path d="M6 6l12 12M18 6L6 18"/>'),
   check: s('<path d="M5 12.5l4.5 4.5L19 7"/>'),
   copy: s('<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V5.5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5h3"/>'),
+  print: s('<path d="M7 9V4h10v5"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v6H7z"/>'),
   download: s('<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>'),
   upload: s('<path d="M12 16V5M7 9.5l5-5 5 5M5 20h14"/>'),
   pencil: s('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),

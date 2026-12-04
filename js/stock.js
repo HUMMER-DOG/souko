@@ -2,12 +2,12 @@
 import {
   state, registerScreen, on, renderMain, renderTopbar, renderBanners, openModal, confirmDialog,
   openPopover, closePopover, toast, pickStaff, requireTanto, setTanto, saveWorklist, saveWorklistSoon,
-  loadData, thumbUrl, go, reportError, typeLabel, deltaText,
+  loadData, thumbUrl, go, reportError, typeLabel, deltaText, busy,
   UNITS, UNIT_CHOICES, unitOf, unitLabel, uSmall,
 } from './core.js';
 import * as db from './db.js';
 import { t } from './i18n.js';
-import { $, esc, uid, yen, fmtDate, fmtTime, fmtDateTime, expiryStatus, normalize, toInt } from './util.js';
+import { $, esc, uid, yen, fmtDate, fmtTime, fmtDateTime, fmtBytes, fileStamp, expiryStatus, normalize, toInt } from './util.js';
 import { ICON } from './icons.js';
 import { processPhoto } from './photo.js';
 
@@ -322,7 +322,7 @@ const VIEWS = [
 function renderRightHead() {
   const h = $('#rightHead');
   if (!h) return;
-  h.innerHTML = `<div class="seg" role="tablist">${VIEWS.map(([v, k, ic]) => `<button class="${state.view === v ? 'on' : ''}" role="tab" aria-selected="${state.view === v}" data-act="view" data-view="${v}">${ICON[ic]}<span>${t(k)}</span></button>`).join('')}</div>`;
+  h.innerHTML = `<div class="seg" role="tablist">${VIEWS.map(([v, k, ic]) => `<button class="${state.view === v ? 'on' : ''}" role="tab" aria-selected="${state.view === v}" data-act="view" data-view="${v}">${ICON[ic]}<span>${t(k)}</span></button>`).join('')}<button data-act="printStock">${ICON.print}<span>${t('tabPrint')}</span></button></div>`;
 }
 on('view', (el) => {
   const v = el.dataset.view;
@@ -886,6 +886,396 @@ function showResult(results) {
     </div>
     <div class="dlg-foot"><button class="btn" data-x="close">${t('close')}</button></div>`);
   m.dlg.querySelector('[data-x=close]').onclick = () => m.close();
+}
+
+// ---------- 재고 출력 ----------
+// 고르기: 전체 / 재고 있음 / 재고 없음 → 미리보기 → 「印刷する」(아이패드 인쇄 창: 프린터 또는 PDF)
+const PRINT_MODES = [['all', 'all'], ['in', 'filterIn'], ['zero', 'filterZero']];
+on('printStock', () => {
+  const ps = state.products;
+  const n = { all: ps.length, in: ps.filter((p) => p.qty > 0).length, zero: ps.filter((p) => p.qty === 0).length };
+  const m = openModal(`
+    <div class="dlg-title">${ICON.print}${t('printWhich')}</div>
+    <div class="dlg-body"><div class="print-pick">${PRINT_MODES.map(([k, label]) => `<button class="btn big" data-x="${k}"><span>${t(label)}</span><b class="cnt">${n[k]}</b></button>`).join('')}</div></div>
+    <div class="dlg-foot"><button class="btn" data-x="c">${t('cancel')}</button></div>`);
+  m.dlg.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-x]');
+    if (!b) return;
+    m.close();
+    if (b.dataset.x !== 'c') openPrintView(b.dataset.x).catch(reportError);
+  });
+});
+
+// 상품마다 재고가 0이 된 시각 (이력에서 after가 0이 된 마지막 기록)
+async function zeroDates() {
+  const map = new Map();
+  for (const h of await db.getAll('history')) {
+    if (h.after === 0 && h.at > (map.get(h.productId) || 0)) map.set(h.productId, h.at);
+  }
+  return map;
+}
+
+const byNameP = (a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true });
+// 기한이 가까운 순, 기한 없는 상품은 뒤로
+const byExpiryP = (a, b) => (!a.expiry - !b.expiry) || (a.expiry || '').localeCompare(b.expiry || '') || byNameP(a, b);
+
+async function openPrintView(mode) {
+  const zd = mode === 'in' ? new Map() : await zeroDates();
+  const zeroAt = (p) => zd.get(p.id) || p.updatedAt || 0;
+  const byZero = (a, b) => (zeroAt(a) - zeroAt(b)) || byNameP(a, b);
+  const stocked = state.products.filter((p) => p.qty > 0);
+  const zeros = state.products.filter((p) => p.qty === 0);
+  const main = (list) => list.filter((p) => !isSupply(p));
+  const sup = (list) => list.filter(isSupply);
+
+  // 구역: { label?, note?, rows, zero }
+  let secs;
+  if (mode === 'in') {
+    secs = [{ rows: main(stocked).sort(byExpiryP) }, { label: t('supply'), rows: sup(stocked).sort(byNameP) }];
+  } else if (mode === 'zero') {
+    secs = [{ rows: main(zeros).sort(byZero), zero: true }, { label: t('supply'), rows: sup(zeros).sort(byZero), zero: true }];
+  } else {
+    secs = [
+      { rows: main(stocked).sort(byExpiryP) },
+      { label: t('supply'), rows: sup(stocked).sort(byNameP) },
+      { label: t('filterZero'), note: t('printSecZeroNote'), rows: [...main(zeros).sort(byZero), ...sup(zeros).sort(byZero)], zero: true },
+    ];
+  }
+  secs = secs.filter((sc) => sc.rows.length);
+
+  const zeroList = mode === 'zero';
+  const cols = zeroList
+    ? [['colNo', 8], ['colPhoto', 16], ['colName', 34], ['colQty', 13], ['colPrice', 12], ['colZeroAt', 17]]
+    : [['colNo', 6], ['colPhoto', 13], ['colName', 24], ['boxNo', 9], ['colQty', 10], ['colPrice', 9], ['colExpiry', 13], ['note', 16]];
+
+  // 표의 줄 (미리보기·인쇄와 이미지가 같은 내용을 씀)
+  // { sep, note } = 구분 줄 / { url, v: {칸 이름: 글자} } = 상품 줄
+  const lines = [];
+  let no = 0;
+  for (const sc of secs) {
+    if (sc.label) lines.push({ sep: sc.label, note: sc.note || '' });
+    for (const p of sc.rows) {
+      no++;
+      const zText = zeroAt(p) ? fmtDate(zeroAt(p)) : '';
+      const exp = sc.zero ? (zText ? `${t('zeroShort')}${zText}` : '') : p.expiry ? fmtDate(p.expiry) : isSupply(p) ? '' : t('noExpiry');
+      lines.push({
+        url: thumbUrl(p.photoId),
+        v: {
+          colNo: String(no),
+          colName: p.name,
+          boxNo: p.box || '',
+          colQty: `${p.qty}${unitLabel(unitOf(p))}`,
+          colPrice: p.price != null ? yen(p.price) : '',
+          colExpiry: exp,
+          colZeroAt: zText,
+          note: p.note || '',
+        },
+      });
+    }
+  }
+  const head = {
+    meta: t('printMeta', { d: fmtDateTime(Date.now()), n: no }),
+    title: t('printTitle_' + mode),
+    note: t(zeroList ? 'printNoteZero' : 'printNoteExp'),
+  };
+  const LEFT = { colName: 1, note: 1 };
+
+  const rowHtml = (ln) => {
+    if (ln.sep) return `<tr class="pt-sep"><td colspan="${cols.length}">${esc(ln.sep)}${ln.note ? `<small>（${esc(ln.note)}）</small>` : ''}</td></tr>`;
+    return `<tr>${cols.map(([k]) => {
+      if (k === 'colPhoto') return `<td class="pt-photo">${ln.url ? `<img src="${ln.url}" alt="">` : ''}</td>`;
+      const cls = k === 'note' ? 'l note' : LEFT[k] ? 'l' : '';
+      return `<td${cls ? ` class="${cls}"` : ''}>${esc(ln.v[k])}</td>`;
+    }).join('')}</tr>`;
+  };
+  const body = lines.map(rowHtml).join('') || `<tr><td colspan="${cols.length}" class="pt-empty">${t('printEmpty')}</td></tr>`;
+
+  const sheet = `
+    <div class="ps-head">
+      <div class="ps-meta">${esc(head.meta)}</div>
+      <h1>${esc(head.title)}</h1>
+      <div class="ps-note">${esc(head.note)}</div>
+    </div>
+    <table class="ptable">
+      <colgroup>${cols.map(([, w]) => `<col style="width:${w}%">`).join('')}</colgroup>
+      <thead><tr>${cols.map(([k]) => `<th>${t(k)}</th>`).join('')}</tr></thead>
+      <tbody>${body}</tbody>
+    </table>`;
+
+  const pv = document.createElement('div');
+  pv.id = 'printView';
+  pv.className = 'pv';
+  pv.innerHTML = `
+    <div class="pv-bar"><button class="btn" data-pv="close">${ICON.chevLeft}${t('close')}</button>
+      <span class="pv-title">${t('printPreview')}</span>
+      <button class="btn" data-pv="img" ${no ? '' : 'disabled'}>${ICON.image}<span>${t('printImg')}</span></button>
+      <button class="btn primary" data-pv="print">${ICON.print}<span>${t('printDo')}</span></button></div>
+    <div class="pv-scroll"><div class="psheet">${sheet}</div></div>`;
+  document.body.appendChild(pv);
+  document.documentElement.classList.add('printing');
+  // 좁은 화면(아이폰)에서는 미리보기만 화면 폭에 맞게 줄임 (인쇄는 원래 크기)
+  const sheetEl = pv.querySelector('.psheet');
+  const fit = () => {
+    sheetEl.style.zoom = '';
+    const room = pv.querySelector('.pv-scroll').clientWidth - 32;
+    const w = sheetEl.offsetWidth;
+    if (w > room && room > 0) sheetEl.style.zoom = String(room / w);
+  };
+  fit();
+  window.addEventListener('resize', fit);
+  pv.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pv]');
+    if (!b) return;
+    if (b.dataset.pv === 'print') {
+      window.print();
+      return;
+    }
+    if (b.dataset.pv === 'img') {
+      saveAsImages(mode, head, cols, lines).catch(reportError);
+      return;
+    }
+    window.removeEventListener('resize', fit);
+    pv.remove();
+    document.documentElement.classList.remove('printing');
+  });
+}
+
+// ---------- 재고 출력: 이미지로 저장 ----------
+// 미리보기와 같은 표를 캔버스에 직접 그려 JPG로 만듦 (인터넷·외부 프로그램 없이)
+// 아이폰·아이패드는 이미지 한 장의 크기에 한도가 있어서, 길면 여러 장으로 나눔
+const IMG = {
+  W: 1200, PAD: 40, HEAD: 76, TH: 50, ROW: 112, SEP: 46, PHOTO: 96,
+  MAX_H: 12000, // 1200 × 12000 = 1440만 화소 (Safari 한도 약 1670만 화소 아래)
+  FS: 19, FS_NOTE: 17, LH: 1.32,
+};
+
+function loadImg(url) {
+  return new Promise((resolve) => {
+    if (!url) return resolve(null);
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => resolve(null);
+    im.src = url;
+  });
+}
+
+// 글자를 칸 폭에 맞게 줄바꿈 (공백이 있으면 공백에서, 없으면 글자 단위)
+function wrapText(ctx, text, maxW, maxLines) {
+  const out = [];
+  for (const para of String(text).split('\n')) {
+    let line = '';
+    for (const ch of para) {
+      if (ctx.measureText(line + ch).width <= maxW || !line) {
+        line += ch;
+        continue;
+      }
+      const sp = line.lastIndexOf(' ');
+      if (sp > 0) {
+        out.push(line.slice(0, sp));
+        line = line.slice(sp + 1) + ch;
+      } else {
+        out.push(line);
+        line = ch;
+      }
+    }
+    out.push(line);
+  }
+  if (out.length > maxLines) {
+    const cut = out.slice(0, maxLines);
+    let last = cut[maxLines - 1];
+    while (last && ctx.measureText(last + '…').width > maxW) last = last.slice(0, -1);
+    cut[maxLines - 1] = last + '…';
+    return cut;
+  }
+  return out;
+}
+
+async function buildImages(mode, head, cols, lines) {
+  const font = getComputedStyle(document.body).fontFamily || 'sans-serif';
+  const F = (size, bold) => `${bold ? '600 ' : ''}${size}px ${font}`;
+  const tw = IMG.W - IMG.PAD * 2;
+  const total = cols.reduce((n, [, w]) => n + w, 0);
+  let x = IMG.PAD;
+  const cx = cols.map(([k, w]) => {
+    const c = { k, x, w: (tw * w) / total };
+    x += c.w;
+    return c;
+  });
+
+  // 줄 높이 미리 계산 (긴 상품명·특이사항은 줄바꿈해서 줄이 높아짐)
+  const meas = document.createElement('canvas').getContext('2d');
+  const items = lines.map((ln) => {
+    if (ln.sep) return { ln, h: IMG.SEP };
+    const wrapped = {};
+    let maxLines = 1;
+    for (const c of cx) {
+      if (c.k === 'colPhoto') continue;
+      const fs = c.k === 'note' ? IMG.FS_NOTE : IMG.FS;
+      meas.font = F(fs);
+      wrapped[c.k] = wrapText(meas, c.k === 'note' ? ln.v[c.k] : ln.v[c.k].replace(/\n/g, ' '), c.w - 16, 5);
+      maxLines = Math.max(maxLines, wrapped[c.k].length);
+    }
+    return { ln, wrapped, h: Math.max(IMG.ROW, Math.ceil(maxLines * IMG.FS * IMG.LH) + 20) };
+  });
+
+  // 여러 장으로 나누기
+  const top = IMG.PAD + IMG.HEAD + IMG.TH;
+  const pages = [[]];
+  let y = top;
+  for (const it of items) {
+    if (y + it.h + IMG.PAD > IMG.MAX_H && pages[pages.length - 1].length) {
+      pages.push([]);
+      y = top;
+    }
+    pages[pages.length - 1].push(it);
+    y += it.h;
+  }
+
+  const photos = new Map();
+  for (const ln of lines) if (ln.url && !photos.has(ln.url)) photos.set(ln.url, await loadImg(ln.url));
+
+  const blobs = [];
+  for (let pi = 0; pi < pages.length; pi++) {
+    const rows = pages[pi];
+    const H = top + rows.reduce((n, it) => n + it.h, 0) + IMG.PAD;
+    const cv = document.createElement('canvas');
+    cv.width = IMG.W;
+    cv.height = H;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, IMG.W, H);
+    g.textBaseline = 'middle';
+
+    // 머리: 왼쪽 출력 날짜 · 가운데 제목 · 오른쪽 설명
+    const hy = IMG.PAD + IMG.HEAD / 2;
+    g.fillStyle = '#1C1C1E';
+    g.font = F(34, true);
+    g.textAlign = 'center';
+    const title = pages.length > 1 ? `${head.title}（${pi + 1}/${pages.length}）` : head.title;
+    g.fillText(title, IMG.W / 2, hy - 6);
+    g.fillStyle = '#5F6670';
+    g.font = F(16);
+    g.textAlign = 'left';
+    g.fillText(head.meta, IMG.PAD, hy + 6);
+    g.textAlign = 'right';
+    g.fillText(head.note, IMG.W - IMG.PAD, hy + 6);
+
+    // 머리줄
+    let ty = IMG.PAD + IMG.HEAD;
+    g.fillStyle = '#E3F2FB';
+    g.fillRect(IMG.PAD, ty, tw, IMG.TH);
+    g.fillStyle = '#0070AD';
+    g.font = F(18, true);
+    g.textAlign = 'center';
+    for (const c of cx) g.fillText(t(c.k), c.x + c.w / 2, ty + IMG.TH / 2);
+    g.fillStyle = '#CDD3D9';
+    g.fillRect(IMG.PAD, ty + IMG.TH - 1, tw, 1);
+    ty += IMG.TH;
+
+    for (const it of rows) {
+      const { ln, h } = it;
+      if (ln.sep) {
+        g.fillStyle = '#F3F5F7';
+        g.fillRect(IMG.PAD, ty, tw, h);
+        g.textAlign = 'left';
+        g.fillStyle = '#5F6670';
+        g.font = F(18, true);
+        g.fillText(ln.sep, IMG.PAD + 14, ty + h / 2);
+        if (ln.note) {
+          const lw = g.measureText(ln.sep).width;
+          g.font = F(15);
+          g.fillText(`（${ln.note}）`, IMG.PAD + 20 + lw, ty + h / 2);
+        }
+      } else {
+        for (const c of cx) {
+          if (c.k === 'colPhoto') {
+            const im = photos.get(ln.url);
+            if (!im) continue;
+            const bw = c.w - 12;
+            const bh = Math.min(IMG.PHOTO, h - 12);
+            const s = Math.min(bw / im.naturalWidth, bh / im.naturalHeight);
+            const w = im.naturalWidth * s;
+            const hh = im.naturalHeight * s;
+            g.drawImage(im, c.x + (c.w - w) / 2, ty + (h - hh) / 2, w, hh);
+            continue;
+          }
+          const fs = c.k === 'note' ? IMG.FS_NOTE : IMG.FS;
+          const lh = fs * IMG.LH;
+          const ws = it.wrapped[c.k];
+          g.font = F(fs);
+          g.fillStyle = '#1C1C1E';
+          const left = c.k === 'colName' || c.k === 'note';
+          g.textAlign = left ? 'left' : 'center';
+          const tx = left ? c.x + 8 : c.x + c.w / 2;
+          let ly = ty + h / 2 - ((ws.length - 1) * lh) / 2;
+          for (const s of ws) {
+            g.fillText(s, tx, ly);
+            ly += lh;
+          }
+        }
+      }
+      ty += h;
+      g.fillStyle = '#E3E6EA';
+      g.fillRect(IMG.PAD, ty - 1, tw, 1);
+    }
+    // 바깥 테두리
+    g.strokeStyle = '#CDD3D9';
+    g.lineWidth = 1.5;
+    g.strokeRect(IMG.PAD + 0.75, IMG.PAD + IMG.HEAD + 0.75, tw - 1.5, ty - IMG.PAD - IMG.HEAD - 1.5);
+
+    const blob = await new Promise((resolve, reject) => cv.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/jpeg', 0.9));
+    cv.width = 0; // 아이패드 메모리 해제
+    cv.height = 0;
+    blobs.push(blob);
+  }
+  const stamp = fileStamp(Date.now());
+  return blobs.map((b, i) => new File([b], `souko-${mode}-${stamp}${blobs.length > 1 ? `-${i + 1}` : ''}.jpg`, { type: 'image/jpeg' }));
+}
+
+async function saveAsImages(mode, head, cols, lines) {
+  const wait = busy(t('imgMaking'));
+  let files;
+  try {
+    files = await buildImages(mode, head, cols, lines);
+  } finally {
+    wait.close();
+  }
+  const touch = navigator.maxTouchPoints > 1 && typeof navigator.canShare === 'function' && navigator.canShare({ files });
+  const m = openModal(`
+    <div class="dlg-title">${ICON.image}${t('imgReady')}</div>
+    <div class="dlg-body">
+      <div class="img-files">${files.map((f) => `<p class="filename">${ICON.image}<span>${esc(f.name)}</span></p>`).join('')}</div>
+      <p class="hint">${files.length > 1 ? t('imgSplit', { n: files.length }) : t('imgCount', { n: 1 })} · ${fmtBytes(files.reduce((n, f) => n + f.size, 0))}</p>
+      <p class="msg">${touch ? t('imgHintPad') : t('downloadHint')}</p>
+    </div>
+    <div class="dlg-foot"><button class="btn" data-x="c">${t('cancel')}</button><button class="btn primary" data-x="s">${ICON.download}${t('saveFile')}</button></div>`);
+  m.dlg.querySelector('[data-x=c]').onclick = () => m.close();
+  // 공유 창은 버튼을 누른 바로 그 처리 안에서 열어야 함
+  m.dlg.querySelector('[data-x=s]').onclick = async () => {
+    if (touch) {
+      try {
+        await navigator.share({ files });
+        m.close();
+        toast(t('imgSaved'));
+      } catch (e) {
+        if (e && e.name === 'AbortError') toast(t('imgCancelled'));
+        else reportError(e);
+      }
+      return;
+    }
+    for (const f of files) {
+      const url = URL.createObjectURL(f);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = f.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+    m.close();
+    toast(t('imgSaved'));
+  };
 }
 
 // 화면 크기가 바뀌면 말풍선 닫기
