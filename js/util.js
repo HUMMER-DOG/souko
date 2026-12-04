@@ -79,6 +79,11 @@ export function isoLocal(ts) {
   const a = Math.abs(off);
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}${sign}${pad2(Math.floor(a / 60))}:${pad2(a % 60)}`;
 }
+// 'YYYY-MM-DD' (기기 시간 기준) — 날짜 입력 칸용
+export function ymd(ts) {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
 // souko-backup-2026-12-03_22-50.json 의 날짜·시각 부분
 export function fileStamp(ts) {
   const d = new Date(ts);

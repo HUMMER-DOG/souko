@@ -287,7 +287,7 @@ on('editProduct', (el) => {
   renderRightBody();
 });
 on('productHistory', (el) => {
-  state.hist = { productId: el.dataset.id, type: '', period: 'all', limit: 200 };
+  state.hist = { productId: el.dataset.id, type: '', period: 'all', from: '', to: '', limit: 200 };
   go('history');
 });
 on('zoomPhoto', async (el) => {

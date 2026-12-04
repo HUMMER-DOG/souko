@@ -5,7 +5,7 @@ import {
 } from './core.js';
 import * as db from './db.js';
 import { t, setLang } from './i18n.js';
-import { $, esc, fmtDate, fmtTime, fmtDateTime, fmtBytes, normalize } from './util.js';
+import { $, esc, fmtDate, fmtTime, fmtDateTime, fmtBytes, normalize, ymd } from './util.js';
 import { ICON } from './icons.js';
 import { VERSION } from './version.js';
 import { buildBackup, saveBackupFile, readBackup, applyRestore } from './backup.js';
@@ -47,7 +47,7 @@ function renderHistFilters() {
   const live = new Set(state.products.map((p) => p.id));
   const opts = [...names.entries()].sort((a, b) => a[1].localeCompare(b[1], 'ja'));
   const types = [['', 'all'], ['in', 'typeIn'], ['out', 'typeOut'], ['adjust', 'typeAdjust'], ['create', 'typeCreate'], ['delete', 'typeDelete']];
-  const periods = [['today', 'pToday'], ['7', 'p7'], ['30', 'p30'], ['all', 'pAll']];
+  const periods = [['today', 'pToday'], ['yesterday', 'pYesterday'], ['range', 'pRange'], ['all', 'pAll']];
   $('#hfilters').innerHTML = `
     <label class="hf"><span>${t('hProduct')}</span><select class="select" data-change="hProduct">
       <option value="">${t('all')}</option>
@@ -56,22 +56,43 @@ function renderHistFilters() {
     <label class="hf"><span>${t('hType')}</span><select class="select" data-change="hType">
       ${types.map(([v, k]) => `<option value="${v}" ${h.type === v ? 'selected' : ''}>${t(k)}</option>`).join('')}
     </select></label>
-    <div class="seg small" role="tablist" aria-label="${t('hPeriod')}">${periods.map(([v, k]) => `<button class="${h.period === v ? 'on' : ''}" data-act="hPeriod" data-v="${v}">${t(k)}</button>`).join('')}</div>`;
+    <div class="seg small" role="tablist" aria-label="${t('hPeriod')}">${periods.map(([v, k]) => `<button class="${h.period === v ? 'on' : ''}" data-act="hPeriod" data-v="${v}">${t(k)}</button>`).join('')}</div>
+    ${h.period === 'range' ? `
+    <div class="hrange">
+      <label class="hf"><span>${t('hFrom')}</span><input type="date" class="input" id="hFrom" value="${esc(h.from)}"></label>
+      <span class="hrange-sep">〜</span>
+      <label class="hf"><span>${t('hTo')}</span><input type="date" class="input" id="hTo" value="${esc(h.to)}"></label>
+      <button class="btn primary" data-act="hRangeApply">${t('hApply')}</button>
+    </div>` : ''}`;
+}
+
+// 'YYYY-MM-DD' → 그날 0시(기기 시간)
+const dayStart = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+// 지금 고른 기간: [시작, 끝) — 끝은 마지막 날 다음 날 0시
+function histSpan(h) {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const nextDay = (ts) => { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(); };
+  if (h.period === 'today') return [today, Infinity];
+  if (h.period === 'yesterday') { const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime(); return [y, today]; }
+  if (h.period === 'range' && h.from && h.to) return [dayStart(h.from), nextDay(dayStart(h.to))];
+  return [0, Infinity];
 }
 
 function renderHistBody() {
   const h = state.hist;
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const since = { today: start, 7: start - 6 * 864e5, 30: start - 29 * 864e5 }[h.period] || 0;
-  const list = state.history.filter((e) => (!h.productId || e.productId === h.productId) && (!h.type || e.type === h.type) && e.at >= since);
+  const [since, until] = histSpan(h);
+  const list = state.history.filter((e) => (!h.productId || e.productId === h.productId) && (!h.type || e.type === h.type) && e.at >= since && e.at < until);
   const body = $('#hbody');
+  // 기간 설정일 때는 지금 보고 있는 기간을 함께 표시
+  const rangeText = h.period === 'range' && h.from && h.to
+    ? `${fmtDate(dayStart(h.from))}${h.from === h.to ? '' : ` 〜 ${fmtDate(dayStart(h.to))}`} · ` : '';
   if (!list.length) {
-    body.innerHTML = `<div class="empty-note"><p>${t('noHistory')}</p></div>`;
+    body.innerHTML = `${rangeText ? `<p class="hint">${rangeText}${t('nEntries', { n: 0 })}</p>` : ''}<div class="empty-note"><p>${t('noHistory')}</p></div>`;
     return;
   }
   const shown = list.slice(0, h.limit);
-  let html = `<p class="hint">${t('nEntries', { n: list.length })}</p>`;
+  let html = `<p class="hint">${rangeText}${t('nEntries', { n: list.length })}</p>`;
   let day = '';
   for (const e of shown) {
     const d = fmtDate(e.at);
@@ -96,7 +117,27 @@ function renderHistBody() {
 }
 on('hProduct', (el) => { state.hist.productId = el.value; state.hist.limit = 200; renderHistBody(); });
 on('hType', (el) => { state.hist.type = el.value; state.hist.limit = 200; renderHistBody(); });
-on('hPeriod', (el) => { state.hist.period = el.dataset.v; state.hist.limit = 200; renderHistFilters(); renderHistBody(); });
+on('hPeriod', (el) => {
+  const h = state.hist;
+  h.period = el.dataset.v;
+  // 기간 설정을 처음 누르면 오늘~오늘로 시작
+  if (h.period === 'range' && !(h.from && h.to)) h.from = h.to = ymd(Date.now());
+  h.limit = 200;
+  renderHistFilters();
+  renderHistBody();
+});
+// 「확인」: 시작일만 고르면 그날 하루, 순서가 반대면 바꿔 줌
+on('hRangeApply', () => {
+  let from = $('#hFrom').value;
+  let to = $('#hTo').value;
+  if (!from && !to) { toast(t('hPickDate')); return; }
+  if (!from) from = to;
+  if (!to) to = from;
+  if (from > to) [from, to] = [to, from];
+  Object.assign(state.hist, { from, to, limit: 200 });
+  renderHistFilters();
+  renderHistBody();
+});
 on('hMore', () => { state.hist.limit += 200; renderHistBody(); });
 
 // ---------- 스태프 관리 ----------
@@ -320,7 +361,7 @@ on('restorePicked', async (el) => {
   setLang(prep.lang);
   Object.assign(state, {
     view: 'list', filter: 'all', query: '', leftTab: 'work', detailId: null, form: null,
-    hist: { productId: '', type: '', period: 'all', limit: 200 },
+    hist: { productId: '', type: '', period: 'today', from: '', to: '', limit: 200 },
   });
   await loadData({ withWorklist: true });
   wait2.close();

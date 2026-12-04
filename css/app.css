@@ -579,6 +579,9 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .hfilters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 8px; }
 .hf { display: flex; flex-direction: column; font-size: 14px; color: var(--ink2); gap: 4px; }
 .hf .select { min-width: 12em; max-width: 22em; }
+.hrange { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-end; }
+.hrange .input { width: 11em; }
+.hrange-sep { padding-bottom: 14px; color: var(--ink2); }
 .hday { font-size: 16px; color: var(--ink2); margin: 16px 0 6px; font-weight: 600; }
 .hlist { background: #fff; border: 1px solid var(--tile-line); border-radius: var(--r); overflow: hidden; }
 .hrow {
@@ -724,6 +727,11 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   .card { padding: 14px 14px; }
   .hf { flex: 1 1 40%; }
   .hf .select { min-width: 0; width: 100%; }
+  .hrange .hf { flex: 1 1 0; min-width: 0; }
+  .hrange-sep { padding-bottom: 12px; }
+  .hrange .input { padding-left: 8px; padding-right: 8px; }
+  .hrange .input { width: 100%; min-width: 0; }
+  .hrange .btn { flex-basis: 100%; }
   .htile { min-height: 120px; font-size: 18px; padding: 8px; text-align: center; }
   .htile small { font-size: 13px; }
   .hrow { grid-template-columns: 3em 4.6em minmax(0, 1fr) auto; gap: 2px 8px; padding: 10px 10px; font-size: 15px; }

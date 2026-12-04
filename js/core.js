@@ -26,7 +26,7 @@ export const state = {
   form: null,
   highlight: null,
   // 이력 화면
-  hist: { productId: '', type: '', period: 'all', limit: 200 },
+  hist: { productId: '', type: '', period: 'today', from: '', to: '', limit: 200 },
   installDismissed: false,
   updateReady: false,
 };

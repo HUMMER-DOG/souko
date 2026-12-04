@@ -13,7 +13,7 @@ on('back', () => back());
 on('go', (el) => go(el.dataset.to));
 on('goBackup', () => go('backup'));
 on('goHistory', () => {
-  if (state.screen !== 'history') state.hist = { productId: '', type: '', period: 'all', limit: 200 };
+  if (state.screen !== 'history') state.hist = { productId: '', type: '', period: 'today', from: '', to: '', limit: 200 };
   go('history');
 });
 on('toggleLang', () => {
