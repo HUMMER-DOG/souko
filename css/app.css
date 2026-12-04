@@ -141,7 +141,6 @@ h1, h2, h3 { margin: 0; }
 .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: 0 3px 0 var(--blue-press); font-weight: 600; }
 .btn.primary:active:not(:disabled) { box-shadow: 0 1px 0 var(--blue-press); }
 .btn.danger { color: var(--red); border-color: var(--red); }
-.btn.hold { background: var(--hold); border-color: var(--hold-line); }
 .btn.sel { border: 2px solid var(--blue); color: var(--blue-ink); background: var(--blue-wash); font-weight: 600; }
 .btn:disabled { background: var(--dis); border-color: var(--dis); color: var(--dis-ink); box-shadow: none; cursor: default; }
 .btn.small { min-height: 44px; font-size: 15px; padding: 0 14px; }

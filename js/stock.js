@@ -1,7 +1,7 @@
 // 재고 화면: 왼쪽 작업 리스트/상세, 오른쪽 리스트·검색·상품 추가, 아래 버튼 줄
 import {
   state, registerScreen, on, renderMain, renderTopbar, renderBanners, openModal, confirmDialog,
-  openPopover, closePopover, toast, pickStaff, requireTanto, tanto, setTanto, saveWorklist, saveWorklistSoon,
+  openPopover, closePopover, toast, pickStaff, requireTanto, setTanto, saveWorklist, saveWorklistSoon,
   loadData, thumbUrl, go, reportError, typeLabel, deltaText,
   UNITS, UNIT_CHOICES, unitOf, unitLabel, uSmall,
 } from './core.js';
@@ -168,7 +168,7 @@ function renderWork() {
   const body = $('#leftBody');
   const ev = evaluate();
   body.innerHTML = `
-    <div class="linkrow"><button class="link" data-act="openDrafts">${ICON.save}${t('draftsLink', { n: state.drafts.length })}</button></div>
+    ${state.drafts.length ? `<div class="linkrow"><button class="link" data-act="openDrafts">${ICON.save}${t('draftsLink', { n: state.drafts.length })}</button></div>` : ''}
     <div class="lines" id="lines">${ev.res.map(lineHtml).join('') || `<div class="empty-note">${ICON.grid}<p>${t('emptyWork')}</p></div>`}</div>
     <div class="left-foot" id="leftFoot">${footHtml(ev)}</div>`;
   const hl = state.highlight;
@@ -736,7 +736,6 @@ function renderActions() {
   const d = empty ? 'disabled' : '';
   a.innerHTML = `
     <button class="btn danger" data-act="clearWork" ${d}>${t('cancelAll')}</button>
-    <button class="btn hold" data-act="holdWork" ${d}>${t('hold')}</button>
     <span class="spacer"></span>
     <button class="btn primary commit" data-act="commitWork" ${d}>${t('commit')}</button>`;
 }
@@ -751,18 +750,7 @@ on('clearWork', async () => {
   renderActions();
 });
 
-on('holdWork', async () => {
-  if (!state.worklist.length) return;
-  const d = { id: uid('d'), savedAt: Date.now(), staffName: tanto()?.name ?? null, lines: state.worklist };
-  await db.putDraft(d);
-  state.drafts.unshift(d);
-  state.worklist = [];
-  await saveWorklist();
-  renderLeft();
-  renderActions();
-  toast(t('held'));
-});
-
+// 一時保存 기능은 1.0.11에서 없앰. 예전에 보관해 둔 것이 남아 있을 때만 링크가 보이고, 열기·삭제만 가능
 function draftPts(d) {
   return d.lines.filter((l) => l.type !== 'adjust').reduce((s, l) => s + (l.qty || 0), 0);
 }
@@ -778,7 +766,7 @@ function openDrafts() {
           <button class="btn small" data-x="open" data-id="${d.id}">${t('open')}</button>
           <button class="btn small danger" data-x="del" data-id="${d.id}">${t('remove')}</button>
         </li>`;
-    }).join('')}</ul>${state.worklist.length ? `<p class="hint">${t('openSwapHint')}</p>` : ''}`
+    }).join('')}</ul>`
     : `<p class="msg">${t('noDrafts')}</p>`;
   const m = openModal(
     `<div class="dlg-title">${t('draftsTitle')}</div><div class="dlg-body">${body}</div><div class="dlg-foot"><button class="btn" data-x="close">${t('close')}</button></div>`,
@@ -804,11 +792,10 @@ function openDrafts() {
         openDrafts();
         return;
       }
+      // 지금 작업 리스트가 비어 있을 때만 열 수 있음 (더 이상 보관함으로 옮기지 않음)
       if (state.worklist.length) {
-        const cur = { id: uid('d'), savedAt: Date.now(), staffName: tanto()?.name ?? null, lines: state.worklist };
-        await db.putDraft(cur);
-        state.drafts.unshift(cur);
-        toast(t('swappedDraft'));
+        toast(t('draftNeedEmpty'));
+        return;
       }
       await db.deleteDraft(d.id);
       state.drafts = state.drafts.filter((z) => z.id !== d.id);

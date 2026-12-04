@@ -1,6 +1,6 @@
 // 오프라인용 서비스 워커
 // 앱을 고쳐서 다시 올릴 때는 VERSION을 올려 주세요 (js/version.js 와 같은 값).
-const VERSION = '1.0.10';
+const VERSION = '1.0.11';
 const CACHE = 'souko-' + VERSION;
 const ASSETS = [
   './',
