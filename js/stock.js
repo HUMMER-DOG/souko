@@ -2,8 +2,8 @@
 import {
   state, registerScreen, on, renderMain, renderTopbar, renderBanners, openModal, confirmDialog,
   openPopover, closePopover, toast, pickStaff, requireTanto, tanto, setTanto, saveWorklist, saveWorklistSoon,
-  loadData, thumbUrl, go, copyText, reportError, typeLabel, deltaText,
-  UNITS, UNIT_CHOICES, unitOf, unitLabel, unitJa, uSmall,
+  loadData, thumbUrl, go, reportError, typeLabel, deltaText,
+  UNITS, UNIT_CHOICES, unitOf, unitLabel, uSmall,
 } from './core.js';
 import * as db from './db.js';
 import { t } from './i18n.js';
@@ -824,7 +824,7 @@ function openDrafts() {
 }
 on('openDrafts', openDrafts);
 
-// 確定: 담당자 확인 → 한꺼번에 반영 → 출고분 공유 문구
+// 確定: 담당자 확인 → 한꺼번에 반영 → 결과 창
 on('commitWork', async () => {
   if (!state.worklist.length) return;
   const ev = evaluate();
@@ -849,13 +849,12 @@ on('commitWork', async () => {
     else reportError(e);
     return;
   }
-  const at = Date.now();
   state.worklist = [];
   await saveWorklist();
   await loadData();
   renderMain();
   renderBanners();
-  showResult(results, staff, at);
+  showResult(results);
 });
 
 function confirmCommit(ev, staff) {
@@ -886,71 +885,19 @@ function confirmCommit(ev, staff) {
   });
 }
 
-// 그룹 채팅용 문구 (화면 언어와 상관없이 일본어)
-function shareText(results, staff, at) {
-  const outs = new Map();
-  const finalAfter = new Map();
-  for (const r of results) {
-    finalAfter.set(r.productId, r.after);
-    if (r.type !== 'out') continue;
-    const o = outs.get(r.productId) || { name: r.name, qty: 0, u: unitJa(r.unit) };
-    o.qty += r.qty;
-    outs.set(r.productId, o);
-  }
-  if (!outs.size) return null;
-  const who = `${staff.name} ${fmtTime(at)}`;
-  const list = [...outs.entries()];
-  if (list.length === 1) {
-    const [pid, o] = list[0];
-    const after = finalAfter.get(pid);
-    return after === 0
-      ? `【倉庫在庫】${o.name} の倉庫分を全て店内へ移しました（${who}）`
-      : `【倉庫在庫】${o.name} を${o.qty}${o.u}店内へ移しました（倉庫残り${after}${o.u}／${who}）`;
-  }
-  return [
-    `【倉庫在庫】店内へ移しました（${who}）`,
-    ...list.map(([pid, o]) => {
-      const after = finalAfter.get(pid);
-      return after === 0 ? `・${o.name} 全て（倉庫在庫なし）` : `・${o.name} ${o.qty}${o.u}（倉庫残り${after}${o.u}）`;
-    }),
-  ].join('\n');
-}
-
-function showResult(results, staff, at) {
-  const text = shareText(results, staff, at);
+// 확정 결과 창 (창고 재고가 0이 된 상품은 빨간 띠로 표시)
+function showResult(results) {
   const finalAfter = new Map();
   results.forEach((r) => finalAfter.set(r.productId, r));
   const zeros = [...finalAfter.values()].filter((r) => r.after === 0).map((r) => r.name);
-  shareModal(`<div class="dlg-title ok">${ICON.check}${t('committed')}</div>`, zeros, text, results.length);
-}
-
-function shareModal(titleHtml, zeros, text, count) {
   const m = openModal(`
-    ${titleHtml}
+    <div class="dlg-title ok">${ICON.check}${t('committed')}</div>
     <div class="dlg-body">
       ${zeros.map((n) => `<div class="nostock big"><b>${esc(n)}</b><span>${t('noStock')}</span></div>`).join('')}
-      ${text
-        ? `<div class="kv-label">${t('shareFor')}</div><pre class="share-text" id="shareText">${esc(text)}</pre>`
-        : `<p class="msg">${t('committedMsg', { n: count })}</p>`}
+      <p class="msg">${t('committedMsg', { n: results.length })}</p>
     </div>
-    <div class="dlg-foot">${text ? `<button class="btn primary" data-x="copy">${ICON.copy}${t('copy')}</button>` : ''}<button class="btn" data-x="close">${t('close')}</button></div>`,
-  { wide: !!text });
+    <div class="dlg-foot"><button class="btn" data-x="close">${t('close')}</button></div>`);
   m.dlg.querySelector('[data-x=close]').onclick = () => m.close();
-  const cp = m.dlg.querySelector('[data-x=copy]');
-  if (cp) {
-    cp.onclick = async () => {
-      const ok = await copyText(text);
-      cp.innerHTML = ok ? `${ICON.check}${t('copied')}` : t('copyFail');
-      if (!ok) {
-        const pre = $('#shareText');
-        const range = document.createRange();
-        range.selectNodeContents(pre);
-        const sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(range);
-      }
-    };
-  }
 }
 
 // 화면 크기가 바뀌면 말풍선 닫기

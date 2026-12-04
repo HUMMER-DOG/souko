@@ -474,7 +474,6 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .sum-ba b { color: var(--ink); }
 .sum-total { display: flex; justify-content: space-between; padding: 10px 0 0; font-size: 17px; }
 .sum-total b { font-size: 24px; font-weight: 500; }
-.share-text { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font); font-size: 16px; background: var(--bg); border-radius: var(--r); padding: 12px 14px; margin: 0; user-select: text; -webkit-user-select: text; }
 .zoom-dlg { background: transparent; box-shadow: none; overflow: hidden; display: flex; justify-content: center; }
 .zoom { display: block; max-width: 100%; }
 .zoom-img { display: block; width: 100%; }

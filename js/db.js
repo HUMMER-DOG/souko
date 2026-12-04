@@ -177,6 +177,23 @@ export function deleteProduct(id, staff) {
   });
 }
 
+// 1.0.7 이전에 재고 0이 된 상품의 소비기한을 한 번만 지움 (그 뒤로는 applyWorklist가 처리)
+export function clearZeroExpiryOnce() {
+  return tx(['products', 'meta'], 'readwrite', (c) => {
+    c.st.meta.get('zeroExpiryCleared').onsuccess = c.wrap((m) => {
+      if (m) return c.done(0);
+      c.st.products.getAll().onsuccess = c.wrap((list) => {
+        let n = 0;
+        for (const p of list) {
+          if (p.qty === 0 && p.expiry) { p.expiry = ''; c.st.products.put(p); n++; }
+        }
+        c.st.meta.put({ key: 'zeroExpiryCleared', value: true });
+        c.done(n);
+      });
+    });
+  });
+}
+
 // 작업 리스트를 한꺼번에 반영. 한 줄이라도 문제가 있으면 아무것도 바뀌지 않음.
 export function applyWorklist(lines, staff) {
   const ids = [...new Set(lines.map((l) => l.productId))];
@@ -207,6 +224,7 @@ export function applyWorklist(lines, staff) {
       for (const [id, q] of sim) {
         const p = prods.get(id);
         p.qty = q;
+        if (q === 0 && p.expiry) p.expiry = ''; // 재고를 다 쓰면 소비기한은 지움 (다시 입고할 때 편집에서 새로 입력)
         p.updatedAt = at;
         c.st.products.put(p);
       }

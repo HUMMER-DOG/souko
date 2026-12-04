@@ -252,10 +252,8 @@ export function saveWorklistSoon() {
 export const UNITS = ['pcs', 'box', 'bag', 'pack', 'bottle'];
 // 상품 등록 화면에 보이는 단위 (순서대로). 袋·パック은 예전 데이터 표시용으로만 남겨 둠
 export const UNIT_CHOICES = ['box', 'pcs', 'bottle'];
-const UNIT_JA = { pcs: '個', box: '箱', bag: '袋', pack: 'パック', bottle: '本' };
 export const unitOf = (x) => (x && UNITS.includes(x.unit) ? x.unit : 'pcs');
 export const unitLabel = (u) => t('unit_' + (UNITS.includes(u) ? u : 'pcs'));
-export const unitJa = (u) => UNIT_JA[u] || '個'; // 그룹 채팅 문장용 (항상 일본어)
 export const uSmall = (u) => `<small class="u">${unitLabel(u)}</small>`;
 
 // ---------- 이력 표시 도우미 ----------
@@ -377,23 +375,3 @@ export function toast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
 }
 
-// ---------- 복사 ----------
-export async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    ta.setSelectionRange(0, text.length);
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch { ok = false; }
-    ta.remove();
-    return ok;
-  }
-}
