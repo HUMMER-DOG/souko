@@ -1,5 +1,5 @@
 // 백업 내보내기 / 불러오기
-// 파일 하나(souko-backup-YYYY-MM-DD-HHmm.json)에 제품·사진·이력·스태프·언어 설정 등 전부를 담습니다.
+// 파일 하나(souko-backup-YYYY-MM-DD_HH-mm.json)에 제품·사진·이력·스태프·언어 설정 등 전부를 담습니다.
 import * as db from './db.js';
 import { getLang } from './i18n.js';
 import { isoLocal, fileStamp } from './util.js';
@@ -99,7 +99,8 @@ const okUnit = (u) => u === undefined || UNIT_KEYS.includes(u);
 
 const vProduct = (p) => p && isId(p.id) && isStr(p.name) && p.name.trim() !== '' && isInt0(p.qty) &&
   (p.price === null || isInt0(p.price)) && (p.expiry === null || (isStr(p.expiry) && DATE.test(p.expiry))) &&
-  isStr(p.note) && (p.photoId === null || isId(p.photoId)) && isNum(p.createdAt) && isNum(p.updatedAt) && okUnit(p.unit);
+  isStr(p.note) && (p.photoId === null || isId(p.photoId)) && isNum(p.createdAt) && isNum(p.updatedAt) && okUnit(p.unit) &&
+  (p.box === undefined || (isStr(p.box) && p.box.length <= 40));
 const vPhoto = (p) => p && isId(p.id) && isStr(p.type) && p.type.startsWith('image/') && isStr(p.data) && p.data.length > 0;
 const vHist = (h) => h && isId(h.id) && isNum(h.at) && HIST_TYPES.includes(h.type) && isId(h.productId) &&
   isStr(h.productName) && Number.isInteger(h.delta) && isInt0(h.before) && isInt0(h.after) &&

@@ -3,7 +3,7 @@ import {
   state, registerScreen, on, renderMain, renderTopbar, renderBanners, openModal, confirmDialog,
   openPopover, closePopover, toast, pickStaff, requireTanto, tanto, setTanto, saveWorklist, saveWorklistSoon,
   loadData, thumbUrl, go, copyText, reportError, typeLabel, deltaText,
-  UNITS, unitOf, unitLabel, unitJa, uSmall,
+  UNITS, UNIT_CHOICES, unitOf, unitLabel, unitJa, uSmall,
 } from './core.js';
 import * as db from './db.js';
 import { t } from './i18n.js';
@@ -120,6 +120,19 @@ on('leftTab', (el) => {
   renderLeft();
 });
 
+// 「入庫（倉庫へ）」를 두 줄로 나눌 때 괄호 앞에서만 나뉘도록
+const nwParen = (s) => esc(s).replace(/^(.*?)([（(].*)$/, '$1<span class="nw">$2</span>');
+
+// 가격·소비기한이 둘 다 비어 있으면 소모품(화장지·일회용 컵 등)으로 표시
+const isSupply = (p) => p.price == null && !p.expiry;
+const expText = (p) => (p.expiry ? fmtDate(p.expiry) : isSupply(p) ? `<span class="supply">${t('supply')}</span>` : t('noExpiry'));
+
+// 박스 번호 표시 (없으면 빈 문자열)
+export function boxChip(p) {
+  const b = p && p.box ? String(p.box).trim() : '';
+  return b ? `<span class="boxno" title="${t('boxNo')} ${esc(b)}">${ICON.box}${esc(b)}</span>` : '';
+}
+
 function subText(r) {
   const type = t(r.ln.type === 'in' ? 'typeIn' : r.ln.type === 'out' ? 'typeOut' : 'typeAdjust');
   if (r.err === 'deleted') return `${type} · ${t('errDeleted')}`;
@@ -135,7 +148,7 @@ function lineHtml(r) {
   const dis = p ? '' : 'disabled';
   return `
     <div class="line ${r.err ? 'err' : ''}" data-line="${ln.id}">
-      <div class="line-name">${esc(name)}</div>
+      <div class="line-name">${esc(name)}${boxChip(p)}</div>
       <div class="line-sub ${r.err ? 'err' : ''}">${subText(r)}</div>
       <div class="line-ctl">
         <button class="step" data-act="lineStep" data-id="${ln.id}" data-d="-1" aria-label="-1" ${dis}>${ICON.minus}</button>
@@ -237,21 +250,20 @@ function renderDetail() {
       </button>
       <h2 class="detail-name">${esc(p.name)}</h2>
       <div class="detail-qty ${p.qty === 0 ? 'zero' : ''}"><span>${t('warehouse')}</span><b>${p.qty}</b><span>${unitLabel(unitOf(p))}</span></div>
-      ${p.qty === 0 ? `<div class="nostock">${t('noStock')}</div>
-        <button class="btn small zero-share" data-act="copyZero" data-id="${p.id}">${ICON.copy}${t('zeroShareBtn')}</button>` : ''}
+      ${p.qty === 0 ? `<div class="nostock">${t('noStock')}</div>` : ''}
       <dl class="kv">
+        <dt>${t('boxNo')}</dt><dd>${p.box ? boxChip(p) : '—'}</dd>
         <dt>${t('price')}</dt><dd>${p.price != null ? yen(p.price) : '—'}</dd>
-        <dt>${t('expiry')}</dt><dd class="${st && st.kind === 'expired' ? 'red' : ''}">${p.expiry ? fmtDate(p.expiry) : t('noExpiry')} ${badgeHtml(st, true)}</dd>
+        <dt>${t('expiry')}</dt><dd class="${st && st.kind === 'expired' ? 'red' : ''}">${expText(p)} ${badgeHtml(st, true)}</dd>
       </dl>
       <div class="kv-label">${t('note')}</div>
       <div class="note-box">${p.note ? esc(p.note) : '<span class="muted">—</span>'}</div>
       <div class="detail-btns">
-        <button class="btn" data-act="addLine" data-id="${p.id}" data-type="in">${ICON.plus}${t('typeIn')}</button>
-        <button class="btn" data-act="addLine" data-id="${p.id}" data-type="out" ${p.qty === 0 ? 'disabled' : ''}>${ICON.minus}${t('typeOutLong')}</button>
-        <button class="btn wide" data-act="addLine" data-id="${p.id}" data-type="adjust">${ICON.pencil}${t('typeAdjust')}</button>
+        <button class="btn" data-act="addLine" data-id="${p.id}" data-type="in">${ICON.plus}<span>${nwParen(t('typeInLong'))}</span></button>
+        <button class="btn" data-act="addLine" data-id="${p.id}" data-type="out" ${p.qty === 0 ? 'disabled' : ''}>${ICON.minus}<span>${nwParen(t('typeOutLong'))}</span></button>
+        <button class="btn wide edit" data-act="editProduct" data-id="${p.id}">${ICON.pencil}${t('edit')}</button>
       </div>
       <div class="linkrow plain">
-        <button class="link" data-act="editProduct" data-id="${p.id}">${ICON.pencil}${t('edit')}</button>
         <button class="link" data-act="productHistory" data-id="${p.id}">${ICON.history}${t('productHistory')}</button>
       </div>
       <div class="kv-label">${t('recent')}</div>
@@ -284,13 +296,14 @@ on('zoomPhoto', async (el) => {
   const rec = await db.getPhoto(p.photoId);
   if (!rec) return;
   const url = URL.createObjectURL(rec.full);
-  const m = openModal(`<button class="zoom" data-x="z" aria-label="${t('close')}"><img src="${url}" alt="${esc(p.name)}">
-    <span class="zoom-cap"><b>${esc(p.name)}</b><span>${t('warehouse')} ${p.qty}${unitLabel(unitOf(p))}</span></span></button>`, {
+  // 사진을 누르거나 「閉じる」를 누르면 닫힘
+  const m = openModal(`<div class="zoom"><button type="button" class="zoom-img" data-x="z" aria-label="${t('close')}"><img src="${url}" alt="${esc(p.name)}"></button>
+    <div class="zoom-cap"><b>${esc(p.name)}${boxChip(p)}</b><button type="button" class="btn small zoom-close" data-x="z">${ICON.x}${t('close')}</button></div></div>`, {
     wide: true,
     onClose: () => URL.revokeObjectURL(url),
   });
   m.dlg.classList.add('zoom-dlg');
-  m.dlg.querySelector('[data-x=z]').onclick = () => m.close();
+  m.dlg.querySelectorAll('[data-x=z]').forEach((b) => { b.onclick = () => m.close(); });
 });
 
 export function badgeHtml(st, inline) {
@@ -342,14 +355,14 @@ function renderRightBody() {
 }
 
 // ---------- 필터·정렬 ----------
-const SORTS = [['name', 'sortName'], ['expiry', 'sortExpiry'], ['qty', 'sortQty'], ['updated', 'sortUpdated']];
+const SORTS = [['name', 'sortName'], ['box', 'sortBox'], ['expiry', 'sortExpiry'], ['qty', 'sortQty'], ['updated', 'sortUpdated']];
 function filtered() {
   let a = state.products.slice();
   if (state.filter === 'soon') a = a.filter((p) => { const s = expiryStatus(p.expiry); return s && s.kind !== 'ok'; });
   else if (state.filter === 'zero') a = a.filter((p) => p.qty === 0);
   if (state.view === 'search') {
     const q = normalize(state.query.trim());
-    if (q) a = a.filter((p) => normalize(`${p.name} ${p.note || ''}`).includes(q));
+    if (q) a = a.filter((p) => normalize(`${p.name} ${p.note || ''} ${p.box || ''}`).includes(q));
   }
   const byName = (x, y) => x.name.localeCompare(y.name, 'ja');
   const exp = (x) => x.expiry || '9999-99-99';
@@ -358,6 +371,8 @@ function filtered() {
     expiry: (x, y) => (exp(x) < exp(y) ? -1 : exp(x) > exp(y) ? 1 : byName(x, y)),
     qty: (x, y) => x.qty - y.qty || byName(x, y),
     updated: (x, y) => y.updatedAt - x.updatedAt,
+    // 박스 번호: 숫자는 숫자 크기대로(2 < 10), 번호 없는 상품은 맨 뒤
+    box: (x, y) => (!x.box - !y.box) || String(x.box || '').localeCompare(String(y.box || ''), 'ja', { numeric: true }) || byName(x, y),
   }[state.sort] || byName;
   return a.sort(cmp);
 }
@@ -385,7 +400,7 @@ on('pickProduct', (el) => {
   if (!p) return;
   el.classList.add('picked');
   openPopover(el, [
-    { label: t('typeIn'), onClick: () => addLine(p.id, 'in') },
+    { label: t('typeInLong'), onClick: () => addLine(p.id, 'in') },
     { label: t('typeOutLong'), disabled: p.qty === 0, sub: p.qty === 0 ? t('noStock') : '', onClick: () => addLine(p.id, 'out') },
     { label: t('typeAdjust'), onClick: () => addLine(p.id, 'adjust') },
     { label: t('detail'), onClick: () => { state.detailId = p.id; state.leftTab = 'detail'; renderLeft(); } },
@@ -401,9 +416,9 @@ function rowHtml(p) {
       ${url
         ? `<button type="button" class="lrow-photo zoomable" data-act="zoomPhoto" data-id="${p.id}" aria-label="${t('zoom')}"><img src="${url}" alt="" loading="lazy"><span class="zoom-ic">${ICON.search}</span></button>`
         : `<span class="lrow-photo">${ICON.image}</span>`}
-      <span class="lrow-main"><span class="lrow-name">${esc(p.name)}</span>${p.note ? `<span class="lrow-note">${ICON.note}<span>${esc(p.note)}</span></span>` : ''}</span>
-      <span class="lrow-price">${p.price != null ? yen(p.price) : '—'}</span>
-      <span class="lrow-exp ${st && st.kind === 'expired' ? 'red' : ''}">${p.expiry ? fmtDate(p.expiry) : t('noExpiry')}${badgeHtml(st, true)}</span>
+      <span class="lrow-main"><span class="lrow-name">${esc(p.name)}${boxChip(p)}</span>${p.note ? `<span class="lrow-note">${ICON.note}<span>${esc(p.note)}</span></span>` : ''}</span>
+      <span class="lrow-price">${p.price != null ? yen(p.price) : isSupply(p) ? '' : '—'}</span>
+      <span class="lrow-exp ${st && st.kind === 'expired' ? 'red' : ''}">${expText(p)}${badgeHtml(st, true)}</span>
       <span class="lrow-qty">${t('warehouse')} <b>${p.qty}</b>${uSmall(unitOf(p))}</span>
     </div>`;
 }
@@ -458,8 +473,8 @@ function renderForm(b) {
     return;
   }
   const v = p
-    ? { name: p.name, price: p.price ?? '', expiry: p.expiry ?? '', note: p.note || '', qty: '0', unit: unitOf(p) }
-    : { name: '', price: '', expiry: '', note: '', qty: '0', unit: 'pcs' };
+    ? { name: p.name, box: p.box || '', price: p.price ?? '', expiry: p.expiry ?? '', note: p.note || '', qty: '0', unit: unitOf(p) }
+    : { name: '', box: '', price: '', expiry: '', note: '', qty: '0', unit: 'box' }; // 새 상품의 기본 단위는 箱
   // 다른 화면에 다녀오거나 언어를 바꿔도 입력 중인 값이 남도록
   if (f.values) Object.assign(v, f.values);
   b.innerHTML = `
@@ -480,6 +495,9 @@ function renderForm(b) {
           <label class="field"><span>${t('name')}<em class="req">${t('required')}</em></span>
             <input class="input" name="name" value="${esc(v.name)}" maxlength="80" enterkeyhint="next"></label>
           <p class="field-err" id="nameErr" hidden>${t('nameRequired')}</p>
+          <label class="field"><span>${t('boxNo')}</span>
+            <input class="input boxno-input" name="box" value="${esc(v.box)}" maxlength="20" placeholder="${t('boxNoPh')}" enterkeyhint="next">
+            <small class="hint">${t('boxNoHint')}</small></label>
           <label class="field"><span>${t('priceYen')}</span>
             <input class="input" name="price" inputmode="numeric" pattern="[0-9]*" value="${esc(v.price)}" maxlength="9"></label>
           <div class="field"><span>${t('expiry')}</span>
@@ -488,7 +506,7 @@ function renderForm(b) {
           <label class="field"><span>${t('note')}</span>
             <textarea class="input" name="note" rows="3" maxlength="500" placeholder="${t('notePh')}">${esc(v.note)}</textarea></label>
           <div class="field"><span>${t('unit')}</span>
-            <div class="unit-seg" role="radiogroup" aria-label="${t('unit')}">${UNITS.map((u) => `<label class="unit-opt"><input type="radio" name="unit" value="${u}" ${v.unit === u ? 'checked' : ''}><span>${unitLabel(u)}</span></label>`).join('')}</div>
+            <div class="unit-seg" role="radiogroup" aria-label="${t('unit')}">${(UNIT_CHOICES.includes(v.unit) ? UNIT_CHOICES : [...UNIT_CHOICES, v.unit]).map((u) => `<label class="unit-opt"><input type="radio" name="unit" value="${u}" ${v.unit === u ? 'checked' : ''}><span>${unitLabel(u)}</span></label>`).join('')}</div>
             <small class="hint">${t(f.mode === 'edit' ? 'unitChangeHint' : 'unitHint')}</small></div>
           ${f.mode === 'add'
             ? `<div class="field"><span>${t('initialQty')}</span>
@@ -513,7 +531,7 @@ function captureForm() {
     const el = form.elements.namedItem(n);
     return el ? el.value : '';
   };
-  state.form.values = { name: g('name'), price: g('price'), expiry: g('expiry'), note: g('note'), qty: g('qty') || '0', unit: g('unit') || 'pcs' };
+  state.form.values = { name: g('name'), box: g('box'), price: g('price'), expiry: g('expiry'), note: g('note'), qty: g('qty') || '0', unit: g('unit') || 'box' };
 }
 for (const type of ['input', 'change']) {
   document.addEventListener(type, (e) => {
@@ -623,7 +641,8 @@ on('saveProduct', async (form) => {
   let expiry = String(fd.get('expiry') || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) expiry = null;
   const unit = UNITS.includes(String(fd.get('unit'))) ? String(fd.get('unit')) : 'pcs';
-  const fields = { name, price: toInt(fd.get('price')), expiry, note: String(fd.get('note') || '').trim(), unit };
+  const fields = { name, price: toInt(fd.get('price')), expiry, note: String(fd.get('note') || '').trim(), unit,
+    box: String(fd.get('box') || '').trim().slice(0, 20) };
   const photo = f.photo === undefined ? undefined : f.photo ? { full: f.photo.full, thumb: f.photo.thumb } : null;
   const btn = $('#formSave');
   let id;
@@ -823,7 +842,7 @@ function confirmCommit(ev, staff) {
   return new Promise((resolve) => {
     let cur = staff;
     const rows = ev.res.map((r) => `
-      <li class="sum-row"><span class="htype ${r.ln.type}">${typeLabel(r.ln.type)}</span><span class="sum-name">${esc(r.p.name)}</span>
+      <li class="sum-row"><span class="htype ${r.ln.type}">${typeLabel(r.ln.type)}</span><span class="sum-name">${esc(r.p.name)}${boxChip(r.p)}</span>
       <span class="sum-qty">${r.ln.type === 'adjust' ? '' : r.ln.qty + uSmall(unitOf(r.p))}</span><span class="sum-ba">${r.before} → <b>${r.after}</b>${uSmall(unitOf(r.p))}</span></li>`).join('');
     const m = openModal(`
       <div class="dlg-title">${t('confirmTitle')}</div>
@@ -885,26 +904,13 @@ function showResult(results, staff, at) {
   shareModal(`<div class="dlg-title ok">${ICON.check}${t('committed')}</div>`, zeros, text, results.length);
 }
 
-// 재고 0 상품: 그룹 채팅용 문장 (마지막으로 0이 된 기록의 담당자·시각)
-on('copyZero', async (el) => {
-  const p = product(el.dataset.id);
-  if (!p) return;
-  const hist = (await db.historyFor(p.id)).filter((h) => h.after === 0).sort((a, b) => b.at - a.at);
-  const last = hist[0];
-  const name = last ? last.staffName : (tanto() ? tanto().name : '');
-  const at = last ? last.at : Date.now();
-  const who = name ? `${name} ${fmtTime(at)}` : fmtTime(at);
-  const text = `【倉庫在庫】${p.name} の倉庫分を全て店内へ移しました（${who}）`;
-  shareModal(`<div class="dlg-title">${ICON.copy}${t('shareFor')}</div>`, [p.name], text, 0, false);
-});
-
-function shareModal(titleHtml, zeros, text, count, showLabel = true) {
+function shareModal(titleHtml, zeros, text, count) {
   const m = openModal(`
     ${titleHtml}
     <div class="dlg-body">
       ${zeros.map((n) => `<div class="nostock big"><b>${esc(n)}</b><span>${t('noStock')}</span></div>`).join('')}
       ${text
-        ? `${showLabel ? `<div class="kv-label">${t('shareFor')}</div>` : ''}<pre class="share-text" id="shareText">${esc(text)}</pre>`
+        ? `<div class="kv-label">${t('shareFor')}</div><pre class="share-text" id="shareText">${esc(text)}</pre>`
         : `<p class="msg">${t('committedMsg', { n: count })}</p>`}
     </div>
     <div class="dlg-foot">${text ? `<button class="btn primary" data-x="copy">${ICON.copy}${t('copy')}</button>` : ''}<button class="btn" data-x="close">${t('close')}</button></div>`,

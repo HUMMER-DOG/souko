@@ -128,6 +128,7 @@ export function createProduct(fields, photo, staff, qty) {
     name: fields.name,
     qty,
     unit: fields.unit || 'pcs',
+    box: fields.box || '',
     price: fields.price,
     expiry: fields.expiry,
     note: fields.note,

@@ -76,10 +76,10 @@ export function isoLocal(ts) {
   const a = Math.abs(off);
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}${sign}${pad2(Math.floor(a / 60))}:${pad2(a % 60)}`;
 }
-// souko-backup-2026-12-03-2250.json 의 날짜·시각 부분
+// souko-backup-2026-12-03_22-50.json 의 날짜·시각 부분
 export function fileStamp(ts) {
   const d = new Date(ts);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}_${pad2(d.getHours())}-${pad2(d.getMinutes())}`;
 }
 export function fmtBytes(n) {
   if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + 'KB';

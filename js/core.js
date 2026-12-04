@@ -250,6 +250,8 @@ export function saveWorklistSoon() {
 // ---------- 단위 ----------
 // 상품마다 세는 단위. 예전 데이터(단위 없음)는 「個」
 export const UNITS = ['pcs', 'box', 'bag', 'pack', 'bottle'];
+// 상품 등록 화면에 보이는 단위 (순서대로). 袋·パック은 예전 데이터 표시용으로만 남겨 둠
+export const UNIT_CHOICES = ['box', 'pcs', 'bottle'];
 const UNIT_JA = { pcs: '個', box: '箱', bag: '袋', pack: 'パック', bottle: '本' };
 export const unitOf = (x) => (x && UNITS.includes(x.unit) ? x.unit : 'pcs');
 export const unitLabel = (u) => t('unit_' + (UNITS.includes(u) ? u : 'pcs'));
