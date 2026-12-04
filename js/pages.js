@@ -223,7 +223,7 @@ on('exportBackup', async () => {
     <div class="dlg-body">
       <p class="filename">${ICON.save}<span>${esc(prep.filename)}</span></p>
       <p class="hint">${fmtBytes(prep.size)} · ${t('restoreCounts', { p: c.products, ph: c.photos, h: c.history, s: c.staff })}</p>
-      <p class="msg">${t(isPad ? 'saveHint' : 'downloadHint')}</p>
+      ${isPad ? stepsHtml('saveStep', 4) : `<p class="msg">${t('downloadHint')}</p>`}
     </div>
     <div class="dlg-foot"><button class="btn" data-x="c">${t('cancel')}</button><button class="btn primary" data-x="s">${ICON.download}${t('saveFile')}</button></div>`);
   m.dlg.querySelector('[data-x=c]').onclick = () => m.close();
@@ -247,7 +247,25 @@ on('exportBackup', async () => {
   };
 });
 
-on('importBackup', () => $('#restoreFile').click());
+// 불러오기: 먼저 순서 안내 창 → 「読み込む」를 누르면 파일 선택 화면
+const stepsHtml = (prefix, n) => `<ol class="save-steps">${Array.from({ length: n }, (_, i) => `<li><span>${t(prefix + (i + 1))}</span></li>`).join('')}</ol>`;
+on('importBackup', () => {
+  const m = openModal(`
+    <div class="dlg-title">${t('importBtn')}</div>
+    <div class="dlg-body">
+      ${stepsHtml('readStep', 5)}
+      <p class="hint steps-note">${t('readTanto')}</p>
+    </div>
+    <div class="dlg-foot"><button class="btn" data-x="c">${t('cancel')}</button><button class="btn primary" data-x="r">${ICON.upload}${t('readBtn')}</button></div>`);
+  m.dlg.querySelector('[data-x=c]').onclick = () => m.close();
+  // 파일 선택 화면은 버튼을 누른 바로 그 처리 안에서 열어야 함
+  m.dlg.querySelector('[data-x=r]').onclick = () => {
+    const input = $('#restoreFile');
+    input.value = '';
+    input.click();
+    m.close();
+  };
+});
 
 function restoreError(e) {
   const code = (e && e.code) || 'read';
