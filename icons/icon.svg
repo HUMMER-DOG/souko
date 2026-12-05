@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- 倉庫GO 아이콘 원본 (1.0.14): 파란 배경 + 둥근 집(창고) + 가게 마크 「호헤토」 + 지붕 끝 점 두 개
+       PNG 4개(apple-touch-icon 180 / icon-192 / icon-512 / icon-maskable-512)는 이 그림으로 만듦 -->
+  <rect width="512" height="512" fill="#0095D9"/>
+  <g id="art" transform="translate(4 -14)">
+    <path d="M42 214L234 79Q256 64 278 79L375 147M92 214V438Q92 468 122 468H390Q420 468 420 438V232" fill="none" stroke="#fff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="418" cy="177" r="15" fill="#fff"/>
+    <circle cx="461" cy="207" r="15" fill="#fff"/>
+    <g transform="translate(101 132) scale(0.424658) translate(-225 -245)" fill="none" stroke="#fff" stroke-width="32" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M538 305H702M352 352H842M628 480V540M246 540H930M305 594Q410 668 517 600M398 675H525M525 593V955M585 665V900M445 845H830M905 505L652 620V715L825 745V835M665 670H800"/>
+      <ellipse cx="628" cy="425" rx="88" ry="55"/>
+      <circle cx="398" cy="735" r="60"/>
+    </g>
+  </g>
+</svg>

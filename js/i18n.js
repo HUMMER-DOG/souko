@@ -25,7 +25,7 @@ export function t(key, params) {
 
 const DICT = {
   // 공통·상단 바
-  appName: { ja: 'ホヘト 倉庫在庫', ko: 'ホヘト 창고 재고' },
+  appName: { ja: 'ホヘト 倉庫GO', ko: 'ホヘト 倉庫GO' },
   home: { ja: 'ホーム', ko: '홈' },
   stockTitle: { ja: '在庫一覧', ko: '재고 목록' },
   historyTitle: { ja: '履歴', ko: '이력' },
