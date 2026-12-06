@@ -1,5 +1,7 @@
 # ホヘト 倉庫GO (창고 재고 관리 PWA) — 설계 v0.5 (구현 완료)
 
+> **2.0 (2026-12-06): Firebase 버전.** 데이터 저장이 기기 안(IndexedDB) → **Firebase(Firestore + 로그인)**로 바뀌었습니다. 아래 1~3장의 화면·디자인은 대부분 그대로이고, 바뀐 점(로그인, 홈 가로 바, 担当 대신 로그인 이름, マイ履歴, 管理者ページ, 실시간 반영, 오프라인은 보기만)은 **[DESIGN-firebase.md](DESIGN-firebase.md)**가 기준입니다. 이 문서의 IndexedDB·担当·スタッフ管理·バックアップ 카드·백업 형식 1 설명은 1.x 기록입니다.
+
 > 앱 아이콘: 1.0.14에서 상자 3개 → 가게 마크(한글 「호헤토」를 선으로 그린 원형 마크)를 둥근 집 안에 넣고, 마크의 점 두 개를 지붕 끝에 둠
 > 앱 이름: 1.0.14에서 「倉庫在庫」 → 「倉庫GO」 (홈 화면 이름 倉庫GO, 앱 위·탭 ホヘト 倉庫GO, 한국어 화면도 같은 이름). 주소는 그대로 /souko/
 
@@ -248,11 +250,17 @@ manifest.webmanifest   ← 홈 화면 앱 설정 (이름, 아이콘, 전체 화�
 sw.js                  ← 오프라인용 Service Worker (VERSION)
 css/app.css            ← POS형 디자인
 js/app.js              ← 시작점 (상단 바 동작, 업데이트 감지)
-js/core.js             ← 공통 상태·화면 전환·창·말풍선·담당자 선택
-js/stock.js            ← 在庫一覧 (리스트·작업 리스트·상세·상품 추가/편집·確定)
-js/pages.js            ← 홈·履歴·スタッフ管理·バックアップ 화면
-js/db.js               ← IndexedDB (한 번에 묶어 저장)
-js/backup.js           ← 백업 내보내기/불러오기·검사
+js/core.js             ← 공통 상태·화면 전환·창·말풍선·권한 (2.0: Firebase 없이 동작)
+js/main.js             ← (2.0) 로그인 화면·로그인 상태·실시간 데이터 받기
+js/fb.js               ← (2.0) Firebase 연결 (SDK 12.19.0, 오프라인 캐시)
+js/firebase-config.js  ← (2.0) 가게용/테스트용 설정값 (공개되어도 되는 값)
+js/auth.js             ← (2.0) 카타카나 이름 로그인·첫 로그인 등록
+js/stock.js            ← 在庫管理 (리스트·작업 리스트·상세·상품 추가/편집·確定)
+js/pages.js            ← 홈·履歴·マイ履歴·スタッフ一覧 화면
+js/admin.js            ← (2.0) 管理者ページ (스태프 관리·백업·정보)
+js/db.js               ← (2.0) Firestore 읽기·쓰기 (확정은 트랜잭션)
+js/backup.js           ← 백업 내보내기/불러오기·검사 (형식 2)
+firestore.rules        ← (2.0) Firebase 보안 규칙 (Firebase 사이트에 붙여 넣는 글)
 js/photo.js            ← 사진 줄이기
 js/i18n.js             ← 일본어/한국어 문구
 js/util.js, icons.js, version.js

@@ -90,8 +90,43 @@ export function fileStamp(ts) {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}_${pad2(d.getHours())}-${pad2(d.getMinutes())}`;
 }
 export function fmtBytes(n) {
+  if (!n) return '0KB';
   if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + 'KB';
   return (n / 1024 / 1024).toFixed(1) + 'MB';
+}
+
+// 로그인 이름 비교용 (2.0): 전각/반각·띄어쓰기 무시, 히라가나는 가타카나로, 영문은 소문자
+// 예) 「ヤマダ」「ﾔﾏﾀﾞ」「やまだ」「ヤ マ ダ」 → 모두 「ヤマダ」
+export function nameKey(s) {
+  return String(s || '')
+    .normalize('NFKC')
+    .replace(/\s+/g, '')
+    .replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60))
+    .toLowerCase();
+}
+// 이름으로 쓸 수 없는 글자 (Firebase 문서 이름 제한)
+export const badName = (s) => /[/\\.#$[\]]/.test(s) || /^__.*__$/.test(s);
+
+// 영어 소문자+숫자로 된 무작위 문자열 (멤버 ID·로그인 세대 번호)
+export function randomId(len = 8) {
+  const abc = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(len));
+  let s = abc[bytes[0] % 26]; // 첫 글자는 영어
+  for (let i = 1; i < len; i++) s += abc[bytes[i] % abc.length];
+  return s;
+}
+
+// 사진 바이트 ↔ 글자(base64) — 백업 파일용
+export function bytesToBase64(u8) {
+  let bin = '';
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+export function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return u8;
 }
 
 export const isTouchDevice = () => navigator.maxTouchPoints > 1;

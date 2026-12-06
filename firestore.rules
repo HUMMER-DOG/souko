@@ -1,0 +1,155 @@
+rules_version = '2';
+
+// ホヘト 倉庫GO — Firestore 보안 규칙 (앱 2.0.0)
+// Firebase 사이트 › Firestore Database › 「규칙」 탭에 이 파일 내용을 통째로 붙여 넣고 「게시」를 누릅니다.
+// 가게용(souko)과 테스트용(souko-test)에 똑같이 넣습니다.
+//
+// 서랍(컬렉션)
+//   products 상품 / photos 큰 사진 / history 하루치 이력 / staff 이름 목록(スタッフ一覧)
+//   members 멤버 명단(관리자만) / logins 로그인 이름 → 내부 주소 / meta 설정(마지막 백업, 관리자 넘기기)
+// 로그인 주소: 「<멤버ID>-<세대>@souko.invalid」 (메일은 보내지 않는 내부용. 초기화할 때마다 세대가 바뀜)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- 도우미 ----------
+    function docPath(c, id) { return /databases/$(database)/documents/$(c)/$(id); }
+    function signedIn() { return request.auth != null && request.auth.token.email is string; }
+    // 로그인 주소 → 멤버ID
+    function idOf(email) { return email.split('@')[0].split('-')[0]; }
+    function myId() { return idOf(request.auth.token.email); }
+    function me() { return get(docPath('members', myId())).data; }
+    // 멤버: 명단에 있고, 지금 로그인한 주소가 명단의 주소와 같음 (초기화·퇴사하면 바로 막힘)
+    function isMember() { return signedIn() && me().email == request.auth.token.email; }
+    // 영구 관리자 (항상 1명)
+    function isOwner() { return isMember() && me().role == 'admin'; }
+    // 관리자 = 영구 관리자 + 30분 관리자 (서버 시간으로 자동 종료)
+    function isAdmin() {
+      return isMember() && (me().role == 'admin'
+        || (me().get('adminUntil', null) is timestamp && request.time < me().adminUntil));
+    }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function okEmail(e, id) {
+      return e is string && e.matches('^[a-z0-9]+-[a-z0-9]+@souko[.]invalid$') && idOf(e) == id;
+    }
+    // 관리자 넘기기(1번만): 이번 일괄 처리에서 「안 씀 → 씀」으로 바뀜
+    function handoverFlip() {
+      return isOwner()
+        && (!exists(docPath('meta', 'app')) || get(docPath('meta', 'app')).data.get('handoverUsed', false) == false)
+        && getAfter(docPath('meta', 'app')).data.get('handoverUsed', false) == true;
+    }
+
+    // ---------- 재고 ----------
+    function okProduct(d) {
+      return d.keys().hasOnly(['name', 'qty', 'unit', 'box', 'price', 'expiry', 'note', 'thumb', 'photoAt', 'photoSize',
+                               'createdAt', 'updatedAt', 'updatedBy', 'zeroAt', 'recent'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.qty is int && d.qty >= 0 && d.qty <= 99999
+        && (d.get('thumb', null) == null || (d.thumb is bytes && d.thumb.size() <= 150000));
+    }
+    match /products/{id} {
+      allow read: if isMember();
+      allow create, update: if isMember() && okProduct(request.resource.data);
+      allow delete: if isAdmin();
+    }
+    match /photos/{id} {
+      allow read: if isMember();
+      allow create, update: if isMember() && request.resource.data.keys().hasOnly(['full', 'updatedAt'])
+        && request.resource.data.full is bytes && request.resource.data.full.size() <= 900000;
+      allow delete: if isMember();
+    }
+    match /history/{day} {
+      function okDay(d) { return d.keys().hasOnly(['day', 'entries', 'updatedAt']) && d.day == day && d.entries is list; }
+      allow read: if isMember();
+      allow create: if isMember() && okDay(request.resource.data);
+      // 기록은 덧붙이기만 (복원할 때만 영구 관리자가 바꿀 수 있음)
+      allow update: if isMember() && okDay(request.resource.data)
+        && (request.resource.data.entries.size() >= resource.data.entries.size() || isOwner());
+      allow delete: if isOwner();
+    }
+
+    // ---------- 사람 ----------
+    match /staff/{id} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+
+    match /members/{id} {
+      function okMember(d) {
+        return d.keys().hasOnly(['name', 'nameKey', 'role', 'state', 'email', 'adminUntil', 'createdAt'])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 30
+          && d.nameKey is string && d.nameKey.size() > 0
+          && d.role in ['admin', 'member'] && d.state in ['pending', 'active']
+          && okEmail(d.email, id)
+          && (d.get('adminUntil', null) == null
+              || (d.adminUntil is timestamp && d.adminUntil <= request.time + duration.value(35, 'm')));
+      }
+      function isSelf() { return signedIn() && resource.data.email == request.auth.token.email; }
+
+      allow get: if isSelf() || isAdmin();
+      allow list: if isAdmin();
+
+      // 입사(관리자는 「일반·비밀번호 미설정」으로만) / 복원(영구 관리자)
+      allow create: if okMember(request.resource.data) && request.resource.data.role == 'member' && (
+          isOwner()
+       || (isAdmin() && request.resource.data.state == 'pending' && request.resource.data.get('adminUntil', null) == null));
+
+      allow update: if okMember(request.resource.data) && (
+          // 첫 로그인: 본인이 「비밀번호 미설정 → 사용 중」
+          (isSelf() && resource.data.state == 'pending' && request.resource.data.state == 'active' && changed().hasOnly(['state']))
+          // 30분 관리자를 본인이 바로 끝냄
+       || (isSelf() && request.resource.data.get('adminUntil', null) == null && changed().hasOnly(['adminUntil']))
+          // 비밀번호 초기화 (관리자. 영구 관리자와 자기 자신은 안 됨)
+       || (isAdmin() && id != myId() && resource.data.role != 'admin'
+            && request.resource.data.state == 'pending' && changed().hasOnly(['email', 'state']))
+          // 영구 관리자: 30분 관리자 주기·끝내기, 복원 (다른 사람은 「일반」으로만)
+       || (isOwner() && id != myId() && resource.data.role != 'admin' && request.resource.data.role == 'member')
+          // 관리자 넘기기: 받는 사람 (한 번 이상 로그인한 사람)
+       || (handoverFlip() && id != myId() && resource.data.state == 'active'
+            && request.resource.data.role == 'admin' && request.resource.data.get('adminUntil', null) == null
+            && changed().hasOnly(['role', 'adminUntil'])
+            && getAfter(docPath('members', myId())).data.role == 'member')
+          // 관리자 넘기기: 넘기는 본인은 「일반」이 됨
+       || (handoverFlip() && id == myId() && request.resource.data.role == 'member' && changed().hasOnly(['role']))
+      );
+
+      // 퇴사 (영구 관리자와 자기 자신은 안 됨)
+      allow delete: if isAdmin() && id != myId() && resource.data.role != 'admin';
+    }
+
+    match /logins/{key} {
+      function okLogin(d) { return d.keys().hasOnly(['email', 'state']) && d.state in ['pending', 'active'] && d.email is string; }
+      // 이번 일괄 처리 뒤의 멤버 명단과 맞아야 함 (주소·이름·상태)
+      function matchesMember(d) {
+        return getAfter(docPath('members', idOf(d.email))).data.email == d.email
+          && getAfter(docPath('members', idOf(d.email))).data.nameKey == key
+          && getAfter(docPath('members', idOf(d.email))).data.state == d.state;
+      }
+      // 로그인 화면에서 이름 하나만 확인 가능 (이름 목록은 아무도 못 봄)
+      allow get: if true;
+      allow list: if false;
+      allow create: if okLogin(request.resource.data) && isAdmin() && matchesMember(request.resource.data)
+        && (isOwner() || request.resource.data.state == 'pending');
+      allow update: if okLogin(request.resource.data) && (
+          // 첫 로그인
+          (signedIn() && resource.data.email == request.auth.token.email && resource.data.state == 'pending'
+            && request.resource.data.state == 'active' && changed().hasOnly(['state']))
+          // 비밀번호 초기화 · 복원
+       || (isAdmin() && matchesMember(request.resource.data) && (isOwner() || request.resource.data.state == 'pending'))
+      );
+      allow delete: if isOwner() || (isAdmin() && get(docPath('members', idOf(resource.data.email))).data.role != 'admin');
+    }
+
+    // ---------- 설정 ----------
+    match /meta/{docId} {
+      function okMeta(d) { return d.keys().hasOnly(['lastBackupAt', 'handoverUsed']); }
+      allow read: if isMember();
+      allow create: if docId == 'app' && okMeta(request.resource.data) && (
+          (isAdmin() && request.resource.data.get('handoverUsed', false) == false)
+       || (handoverFlip() && getAfter(docPath('members', myId())).data.role == 'member'));
+      allow update: if docId == 'app' && okMeta(request.resource.data) && (
+          (isAdmin() && changed().hasOnly(['lastBackupAt']))
+       || (handoverFlip() && changed().hasOnly(['handoverUsed']) && getAfter(docPath('members', myId())).data.role == 'member'));
+    }
+  }
+}

@@ -1,4 +1,5 @@
-// 사진 줄이기(긴 변 1280px / 목록용 480px)와 백업용 변환
+// 사진 줄이기 (2.0): 상세용 긴 변 600px(품질 0.7) / 목록용 200px(품질 0.6)
+// Firebase 문서 안에 바이트로 저장하므로 작게 만듭니다.
 
 export async function decodeImage(blob) {
   const url = URL.createObjectURL(blob);
@@ -37,41 +38,20 @@ function drawScaled(img, max, quality) {
   });
 }
 
+export const FULL_PX = 600;
+export const THUMB_PX = 200;
+
 export async function processPhoto(file) {
   const { img, url } = await decodeImage(file);
   try {
-    const full = await drawScaled(img, 1280, 0.82);
-    const thumb = await drawScaled(img, 480, 0.78);
+    const full = await drawScaled(img, FULL_PX, 0.7);
+    const thumb = await drawScaled(img, THUMB_PX, 0.6);
     return { full, thumb };
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-export async function makeThumb(blob) {
-  const { img, url } = await decodeImage(blob);
-  try {
-    return await drawScaled(img, 480, 0.78);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
-export function blobToBase64(blob) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => {
-      const s = String(r.result);
-      resolve(s.slice(s.indexOf(',') + 1));
-    };
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(blob);
-  });
-}
-
-export function base64ToBlob(b64, type) {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new Blob([bytes], { type });
+export async function blobBytes(blob) {
+  return new Uint8Array(await blob.arrayBuffer());
 }

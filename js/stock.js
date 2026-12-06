@@ -1,8 +1,8 @@
 // 재고 화면: 왼쪽 작업 리스트/상세, 오른쪽 리스트·검색·상품 추가, 아래 버튼 줄
 import {
-  state, registerScreen, on, renderMain, renderTopbar, renderBanners, openModal, confirmDialog,
-  openPopover, closePopover, toast, pickStaff, requireTanto, setTanto, saveWorklist, saveWorklistSoon,
-  loadData, thumbUrl, go, reportError, typeLabel, deltaText, busy,
+  state, registerScreen, on, renderMain, renderBanners, openModal, confirmDialog, alertDialog,
+  openPopover, closePopover, popoverOpen, onPopoverClosed, toast, saveWorklist, saveWorklistSoon,
+  thumbUrl, go, reportError, typeLabel, deltaText, busy, requireOnline, isAdmin,
   UNITS, UNIT_CHOICES, unitOf, unitLabel, uSmall,
 } from './core.js';
 import * as db from './db.js';
@@ -168,7 +168,6 @@ function renderWork() {
   const body = $('#leftBody');
   const ev = evaluate();
   body.innerHTML = `
-    ${state.drafts.length ? `<div class="linkrow"><button class="link" data-act="openDrafts">${ICON.save}${t('draftsLink', { n: state.drafts.length })}</button></div>` : ''}
     <div class="lines" id="lines">${ev.res.map(lineHtml).join('') || `<div class="empty-note">${ICON.grid}<p>${t('emptyWork')}</p></div>`}</div>
     <div class="left-foot" id="leftFoot">${footHtml(ev)}</div>`;
   const hl = state.highlight;
@@ -242,10 +241,11 @@ function renderDetail() {
     return;
   }
   const st = expiryStatus(p.expiry);
-  const url = thumbUrl(p.photoId);
+  const url = thumbUrl(p);
+  const recent = Array.isArray(p.recent) ? p.recent : [];
   body.innerHTML = `
     <div class="detail">
-      <button class="detail-photo" data-act="zoomPhoto" data-id="${p.id}" ${p.photoId ? '' : 'disabled'} aria-label="${t('zoom')}">
+      <button class="detail-photo" data-act="zoomPhoto" data-id="${p.id}" ${url ? '' : 'disabled'} aria-label="${t('zoom')}">
         ${url ? `<img src="${url}" alt="">` : `<span class="ph-empty">${ICON.image}<small>${t('noPhoto')}</small></span>`}
       </button>
       <h2 class="detail-name">${esc(p.name)}</h2>
@@ -267,16 +267,10 @@ function renderDetail() {
         <button class="link" data-act="productHistory" data-id="${p.id}">${ICON.history}${t('productHistory')}</button>
       </div>
       <div class="kv-label">${t('recent')}</div>
-      <ul class="mini-hist" id="miniHist"><li class="muted">…</li></ul>
+      <ul class="mini-hist">${recent.map((h) => `
+        <li><span class="mh-date">${fmtDate(h.at)} ${fmtTime(h.at)}</span><span class="htype ${h.type}">${typeLabel(h.type)}</span><span class="mh-delta">${deltaText(h)}${uSmall(h.unit)}</span><span class="mh-staff">${esc(h.memberName)}</span></li>`).join('')
+        || `<li class="muted">${t('noHistory')}</li>`}</ul>
     </div>`;
-  db.historyFor(p.id).then((list) => {
-    const ul = $('#miniHist');
-    if (!ul) return;
-    list.sort((a, b) => b.at - a.at);
-    ul.innerHTML = list.slice(0, 5).map((h) => `
-      <li><span class="mh-date">${fmtDate(h.at)} ${fmtTime(h.at)}</span><span class="htype ${h.type}">${typeLabel(h.type)}</span><span class="mh-delta">${deltaText(h)}${uSmall(h.unit)}</span><span class="mh-staff">${esc(h.staffName)}</span></li>`).join('')
-      || `<li class="muted">${t('noHistory')}</li>`;
-  }).catch(reportError);
 }
 on('addLine', (el) => addLine(el.dataset.id, el.dataset.type));
 on('editProduct', (el) => {
@@ -292,15 +286,24 @@ on('productHistory', (el) => {
 });
 on('zoomPhoto', async (el) => {
   const p = product(el.dataset.id);
-  if (!p || !p.photoId) return;
-  const rec = await db.getPhoto(p.photoId);
-  if (!rec) return;
-  const url = URL.createObjectURL(rec.full);
+  if (!p || !thumbUrl(p)) return;
+  const wait = busy(t('loadingPhoto'));
+  let bytes = null;
+  try {
+    bytes = await db.getPhoto(p.id);
+  } catch (e) {
+    console.warn(e);
+  } finally {
+    wait.close();
+  }
+  const own = !!bytes;
+  const url = own ? URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })) : thumbUrl(p);
+  if (!url) return;
   // 사진을 누르거나 「閉じる」를 누르면 닫힘
   const m = openModal(`<div class="zoom"><button type="button" class="zoom-img" data-x="z" aria-label="${t('close')}"><img src="${url}" alt="${esc(p.name)}"></button>
     <div class="zoom-cap"><b>${esc(p.name)}${boxChip(p)}</b><button type="button" class="btn small zoom-close" data-x="z">${ICON.x}${t('close')}</button></div></div>`, {
     wide: true,
-    onClose: () => URL.revokeObjectURL(url),
+    onClose: () => { if (own) URL.revokeObjectURL(url); },
   });
   m.dlg.classList.add('zoom-dlg');
   m.dlg.querySelectorAll('[data-x=z]').forEach((b) => { b.onclick = () => m.close(); });
@@ -416,7 +419,7 @@ on('pickProduct', (el) => {
 // ---------- 리스트 / 검색 ----------
 function rowHtml(p) {
   const st = expiryStatus(p.expiry);
-  const url = thumbUrl(p.photoId);
+  const url = thumbUrl(p);
   return `
     <div class="lrow ${p.qty === 0 ? 'zero' : ''}" role="button" tabindex="0" data-act="pickProduct" data-id="${p.id}">
       ${url
@@ -429,6 +432,7 @@ function rowHtml(p) {
     </div>`;
 }
 function emptyRows() {
+  if (!state.productsReady) return '<div class="center"><div class="spinner"></div></div>';
   const byFilter = { soon: 'emptySoon', in: 'emptyIn', zero: 'emptyZero', supply: 'emptySupply' }[state.filter];
   const searching = state.view === 'search' && state.query.trim();
   return state.products.length
@@ -537,7 +541,7 @@ function renderForm(b) {
         </div>
       </div>
       <div class="pform-foot">
-        ${f.mode === 'edit' ? `<button type="button" class="btn danger" data-act="deleteProduct" data-id="${p.id}">${t('deleteProduct')}</button>` : ''}
+        ${f.mode === 'edit' && isAdmin() ? `<button type="button" class="btn danger" data-act="deleteProduct" data-id="${p.id}">${t('deleteProduct')}</button>` : ''}
         <span class="spacer"></span>
         <button type="button" class="btn" data-act="cancelForm">${t('cancel')}</button>
         <button type="submit" class="btn primary" id="formSave">${t(f.mode === 'edit' ? 'save' : 'register')}</button>
@@ -589,7 +593,7 @@ function renderPhotoBox() {
     box.innerHTML = `<div class="center"><div class="spinner"></div><p class="hint">${t('processing')}</p></div>`;
   } else {
     if (f.photo) url = f.photo.url;
-    else if (f.photo === undefined && f.mode === 'edit') url = thumbUrl(product(f.id)?.photoId);
+    else if (f.photo === undefined && f.mode === 'edit') url = thumbUrl(product(f.id));
     box.innerHTML = url ? `<img src="${url}" alt="">` : `<span class="ph-empty">${ICON.camera}<small>${t('noPhoto')}</small></span>`;
   }
   const rm = $('#removePhoto');
@@ -651,7 +655,7 @@ on('cancelForm', () => {
 
 on('saveProduct', async (form) => {
   const f = state.form;
-  if (!f || f.processing) return;
+  if (!f || f.processing || f.saving) return;
   const fd = new FormData(form);
   const name = String(fd.get('name') || '').trim();
   $('#nameErr').hidden = !!name;
@@ -659,41 +663,42 @@ on('saveProduct', async (form) => {
     form.elements.namedItem('name').focus();
     return;
   }
+  // 인터넷이 없으면 저장하지 않고 알림 (입력한 내용은 그대로 남음)
+  if (!requireOnline()) return;
   let expiry = String(fd.get('expiry') || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) expiry = null;
   const unit = UNITS.includes(String(fd.get('unit'))) ? String(fd.get('unit')) : 'pcs';
   const fields = { name, price: toInt(fd.get('price')), expiry, note: String(fd.get('note') || '').trim(), unit,
     box: String(fd.get('box') || '').trim().slice(0, 20) };
   const photo = f.photo === undefined ? undefined : f.photo ? { full: f.photo.full, thumb: f.photo.thumb } : null;
-  const btn = $('#formSave');
   let id;
-  if (f.mode === 'add') {
-    const staff = await requireTanto();
-    if (!staff) return;
-    btn.disabled = true;
-    try {
-      const p = await db.createProduct(fields, photo || null, staff, toInt(fd.get('qty'), MAX_QTY) || 0);
-      id = p.id;
-    } catch (e) {
-      btn.disabled = false;
-      throw e;
-    }
-    toast(t('registered'));
-  } else {
-    btn.disabled = true;
-    try {
+  f.saving = true;
+  const wait = busy(t('saving'));
+  try {
+    if (f.mode === 'add') {
+      id = await db.createProduct(fields, photo || null, toInt(fd.get('qty'), MAX_QTY) || 0);
+    } else {
       await db.updateProduct(f.id, fields, photo);
-    } catch (e) {
-      btn.disabled = false;
-      throw e;
+      id = f.id;
+      state.worklist.forEach((l) => { if (l.productId === id) l.name = name; });
+      saveWorklist();
     }
-    id = f.id;
-    state.worklist.forEach((l) => { if (l.productId === id) l.name = name; });
-    await saveWorklist();
-    toast(t('saved'));
+  } catch (e) {
+    if (e && e.code === 'gone') {
+      toast(t('errGone'));
+      releaseFormPhoto();
+      state.form = null;
+      state.view = 'list';
+      renderMain();
+      return;
+    }
+    throw e;
+  } finally {
+    f.saving = false;
+    wait.close();
   }
+  toast(t(f.mode === 'add' ? 'registered' : 'saved'));
   releaseFormPhoto();
-  await loadData();
   state.form = null;
   state.view = 'list';
   state.detailId = id;
@@ -704,25 +709,30 @@ on('saveProduct', async (form) => {
 
 on('deleteProduct', async (el) => {
   const p = product(el.dataset.id);
-  if (!p) return;
-  const staff = await requireTanto();
-  if (!staff) return;
+  if (!p || !isAdmin()) return;
+  if (!requireOnline()) return;
   const ok = await confirmDialog({
     title: t('deleteProduct'),
-    html: `<p class="msg">${esc(t('confirmDelete', { name: p.name }))}</p><p class="hint">${esc(t('tantoLabel', { name: staff.name }))}</p>`,
+    message: t('confirmDelete', { name: p.name }),
     ok: t('remove'),
     okClass: 'danger',
   });
   if (!ok) return;
-  await db.deleteProduct(p.id, staff);
+  const wait = busy(t('saving'));
+  try {
+    await db.deleteProduct(p.id);
+  } catch (e) {
+    if (!(e && e.code === 'gone')) throw e;
+  } finally {
+    wait.close();
+  }
   const n = state.worklist.length;
   state.worklist = state.worklist.filter((l) => l.productId !== p.id);
-  if (state.worklist.length !== n) await saveWorklist();
+  if (state.worklist.length !== n) saveWorklist();
   releaseFormPhoto();
   state.form = null;
   state.view = 'list';
   state.detailId = null;
-  await loadData();
   renderMain();
   renderBanners();
   toast(t('deleted'));
@@ -745,74 +755,12 @@ on('clearWork', async () => {
   const ok = await confirmDialog({ message: t('confirmClear'), ok: t('doClear'), okClass: 'danger' });
   if (!ok) return;
   state.worklist = [];
-  await saveWorklist();
+  saveWorklist();
   renderLeft();
   renderActions();
 });
 
-// 一時保存 기능은 1.0.11에서 없앰. 예전에 보관해 둔 것이 남아 있을 때만 링크가 보이고, 열기·삭제만 가능
-function draftPts(d) {
-  return d.lines.filter((l) => l.type !== 'adjust').reduce((s, l) => s + (l.qty || 0), 0);
-}
-function openDrafts() {
-  const ds = state.drafts;
-  const body = ds.length
-    ? `<ul class="draft-list">${ds.map((d) => {
-      const names = d.lines.slice(0, 3).map((l) => esc(product(l.productId)?.name || l.name || '—')).join('、')
-        + (d.lines.length > 3 ? ` ${t('andMore', { n: d.lines.length - 3 })}` : '');
-      return `<li class="draft">
-          <div class="draft-main"><div class="draft-head">${fmtDateTime(d.savedAt)}${d.staffName ? ` · ${esc(d.staffName)}` : ''}</div>
-          <div class="hint">${t('draftInfo', { n: d.lines.length, p: draftPts(d) })}</div><div class="draft-names">${names}</div></div>
-          <button class="btn small" data-x="open" data-id="${d.id}">${t('open')}</button>
-          <button class="btn small danger" data-x="del" data-id="${d.id}">${t('remove')}</button>
-        </li>`;
-    }).join('')}</ul>`
-    : `<p class="msg">${t('noDrafts')}</p>`;
-  const m = openModal(
-    `<div class="dlg-title">${t('draftsTitle')}</div><div class="dlg-body">${body}</div><div class="dlg-foot"><button class="btn" data-x="close">${t('close')}</button></div>`,
-    { wide: true },
-  );
-  m.dlg.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-x]');
-    if (!b) return;
-    if (b.dataset.x === 'close') {
-      m.close();
-      return;
-    }
-    const d = state.drafts.find((z) => z.id === b.dataset.id);
-    if (!d) return;
-    try {
-      if (b.dataset.x === 'del') {
-        const ok = await confirmDialog({ message: t('confirmDraftDel'), ok: t('remove'), okClass: 'danger' });
-        if (!ok) return;
-        await db.deleteDraft(d.id);
-        state.drafts = state.drafts.filter((z) => z.id !== d.id);
-        m.close();
-        renderLeft();
-        openDrafts();
-        return;
-      }
-      // 지금 작업 리스트가 비어 있을 때만 열 수 있음 (더 이상 보관함으로 옮기지 않음)
-      if (state.worklist.length) {
-        toast(t('draftNeedEmpty'));
-        return;
-      }
-      await db.deleteDraft(d.id);
-      state.drafts = state.drafts.filter((z) => z.id !== d.id);
-      state.worklist = d.lines;
-      await saveWorklist();
-      state.leftTab = 'work';
-      m.close();
-      renderLeft();
-      renderActions();
-    } catch (err) {
-      reportError(err);
-    }
-  });
-}
-on('openDrafts', openDrafts);
-
-// 確定: 담당자 확인 → 한꺼번에 반영 → 결과 창
+// 確定: 확인 창 → 서버에서 최신 수량으로 한꺼번에 반영 → 결과 창
 on('commitWork', async () => {
   if (!state.worklist.length) return;
   const ev = evaluate();
@@ -822,54 +770,50 @@ on('commitWork', async () => {
     toast(t('fixRed'));
     return;
   }
-  let staff = await requireTanto();
-  if (!staff) return;
-  const ans = await confirmCommit(ev, staff);
-  if (!ans) return;
-  staff = ans.staff;
+  if (!requireOnline()) return;
+  const ok = await confirmCommit(ev);
+  if (!ok) return;
+  if (!requireOnline()) return;
+  const lines = state.worklist.slice();
+  const wait = busy(t('committing'));
   let results;
   try {
-    results = await db.applyWorklist(state.worklist, staff);
+    results = await db.applyWorklist(lines);
   } catch (e) {
-    await loadData();
-    renderMain();
-    if (e && e.code) toast(t('fixRed'));
-    else reportError(e);
-    return;
+    wait.close();
+    if (e && ['deleted', 'qty', 'over'].includes(e.code)) {
+      // 다른 사람이 먼저 바꿔서 맞지 않게 됨 → 빨간 줄로 보여 줌
+      state.leftTab = 'work';
+      renderLeft();
+      renderActions();
+      alertDialog({ message: t('changedByOther') });
+      return;
+    }
+    throw e;
   }
-  state.worklist = [];
-  await saveWorklist();
-  await loadData();
+  wait.close();
+  // 확정하는 동안 새로 담은 줄은 남김
+  const done = new Set(lines.map((l) => l.id));
+  state.worklist = state.worklist.filter((l) => !done.has(l.id));
+  saveWorklist();
   renderMain();
   renderBanners();
   showResult(results);
 });
 
-function confirmCommit(ev, staff) {
-  return new Promise((resolve) => {
-    let cur = staff;
-    const rows = ev.res.map((r) => `
-      <li class="sum-row"><span class="htype ${r.ln.type}">${typeLabel(r.ln.type)}</span><span class="sum-name">${esc(r.p.name)}${boxChip(r.p)}</span>
-      <span class="sum-qty">${r.ln.type === 'adjust' ? '' : r.ln.qty + uSmall(unitOf(r.p))}</span><span class="sum-ba">${r.before} → <b>${r.after}</b>${uSmall(unitOf(r.p))}</span></li>`).join('');
-    const m = openModal(`
-      <div class="dlg-title">${t('confirmTitle')}</div>
-      <div class="dlg-body">
-        <div class="tanto-box"><span>${t('tanto')}</span><b id="ctName">${esc(cur.name)}</b><span class="spacer"></span><button class="link" data-x="chg">${t('changeTanto')}</button></div>
-        <ul class="sum-list">${rows}</ul>
-        <div class="sum-total"><span>${t('total')}</span><span><b>${ev.pts}</b> ${t('pts')}</span></div>
-      </div>
-      <div class="dlg-foot"><button class="btn" data-x="back">${t('back')}</button><button class="btn primary" data-x="ok">${t('doCommit')}</button></div>`,
-    { wide: true, onClose: (v) => resolve(v || null) });
-    m.dlg.querySelector('[data-x=back]').onclick = () => m.close(null);
-    m.dlg.querySelector('[data-x=ok]').onclick = () => m.close({ staff: cur });
-    m.dlg.querySelector('[data-x=chg]').onclick = async () => {
-      const s = await pickStaff();
-      if (!s || s === 'clear') return;
-      cur = s;
-      setTanto(s.id);
-      renderTopbar();
-      m.dlg.querySelector('#ctName').textContent = s.name;
-    };
+function confirmCommit(ev) {
+  const rows = ev.res.map((r) => `
+    <li class="sum-row"><span class="htype ${r.ln.type}">${typeLabel(r.ln.type)}</span><span class="sum-name">${esc(r.p.name)}${boxChip(r.p)}</span>
+    <span class="sum-qty">${r.ln.type === 'adjust' ? '' : r.ln.qty + uSmall(unitOf(r.p))}</span><span class="sum-ba">${r.before} → <b>${r.after}</b>${uSmall(unitOf(r.p))}</span></li>`).join('');
+  return confirmDialog({
+    title: t('confirmTitle'),
+    html: `
+      <div class="tanto-box"><span>${t('tanto')}</span><b>${esc(state.me.name)}</b></div>
+      <ul class="sum-list">${rows}</ul>
+      <div class="sum-total"><span>${t('total')}</span><span><b>${ev.pts}</b> ${t('pts')}</span></div>`,
+    ok: t('doCommit'),
+    cancel: t('back'),
+    wide: true,
   });
 }
 
@@ -906,22 +850,14 @@ on('printStock', () => {
   });
 });
 
-// 상품마다 재고가 0이 된 시각 (이력에서 after가 0이 된 마지막 기록)
-async function zeroDates() {
-  const map = new Map();
-  for (const h of await db.getAll('history')) {
-    if (h.after === 0 && h.at > (map.get(h.productId) || 0)) map.set(h.productId, h.at);
-  }
-  return map;
-}
 
 const byNameP = (a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true });
 // 기한이 가까운 순, 기한 없는 상품은 뒤로
 const byExpiryP = (a, b) => (!a.expiry - !b.expiry) || (a.expiry || '').localeCompare(b.expiry || '') || byNameP(a, b);
 
 async function openPrintView(mode) {
-  const zd = mode === 'in' ? new Map() : await zeroDates();
-  const zeroAt = (p) => zd.get(p.id) || p.updatedAt || 0;
+  // 재고 0이 된 날 (확정할 때 상품에 기록됨)
+  const zeroAt = (p) => p.zeroAt || p.updatedAt || 0;
   const byZero = (a, b) => (zeroAt(a) - zeroAt(b)) || byNameP(a, b);
   const stocked = state.products.filter((p) => p.qty > 0);
   const zeros = state.products.filter((p) => p.qty === 0);
@@ -959,7 +895,7 @@ async function openPrintView(mode) {
       const zText = zeroAt(p) ? fmtDate(zeroAt(p)) : '';
       const exp = sc.zero ? (zText ? `${t('zeroShort')}${zText}` : '') : p.expiry ? fmtDate(p.expiry) : isSupply(p) ? '' : t('noExpiry');
       lines.push({
-        url: thumbUrl(p.photoId),
+        url: thumbUrl(p),
         v: {
           colNo: String(no),
           colName: p.name,
@@ -1277,6 +1213,65 @@ async function saveAsImages(mode, head, cols, lines) {
     toast(t('imgSaved'));
   };
 }
+
+// ---------- 실시간 반영 ----------
+// 다른 기기에서 재고가 바뀌면 화면을 다시 그림. 입력 중인 칸·상품 추가 화면·말풍선은 건드리지 않음
+let pendingRefresh = false;
+function refreshFilters(b) {
+  const old = b.querySelector('.filters');
+  if (!old) return;
+  const sl = old.scrollLeft;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = filtersHtml();
+  const note = b.querySelector('.filter-note');
+  if (note) note.remove();
+  old.replaceWith(...tmp.childNodes);
+  const nf = b.querySelector('.filters');
+  if (nf) nf.scrollLeft = sl;
+}
+const keepScroll = (sel, draw) => {
+  const before = document.querySelector(sel);
+  const top = before ? before.scrollTop : 0;
+  draw();
+  const after = document.querySelector(sel);
+  if (after) after.scrollTop = top;
+};
+export function refreshStock() {
+  if (state.screen !== 'stock' || !$('#left')) return;
+  if (popoverOpen()) {
+    pendingRefresh = true;
+    return;
+  }
+  pendingRefresh = false;
+  const b = $('#rightBody');
+  if (b) {
+    if (state.view === 'list') {
+      keepScroll('#rightBody .rows', () => renderList(b));
+    } else if (state.view === 'search') {
+      refreshFilters(b);
+      keepScroll('#results', renderResults);
+    } else if (state.form && state.form.mode === 'edit' && !product(state.form.id) && !state.form.saving) {
+      toast(t('errGone'));
+      releaseFormPhoto();
+      state.form = null;
+      state.view = 'list';
+      renderRightHead();
+      renderRightBody();
+    }
+  }
+  if (state.leftTab === 'work') {
+    const a = document.activeElement;
+    if (a && a.classList.contains('qty') && a.closest('#lines')) {
+      refreshWorkStatus();
+    } else {
+      keepScroll('#lines', renderWork);
+      renderActions();
+    }
+  } else {
+    keepScroll('#left .detail', renderDetail);
+  }
+}
+onPopoverClosed(() => { if (pendingRefresh) refreshStock(); });
 
 // 화면 크기가 바뀌면 말풍선 닫기
 window.addEventListener('resize', () => closePopover());

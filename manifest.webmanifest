@@ -1,7 +1,7 @@
 {
   "name": "ホヘト 倉庫GO",
   "short_name": "倉庫GO",
-  "description": "ホヘト 倉庫の在庫管理（オフライン）",
+  "description": "ホヘト 倉庫の在庫管理",
   "lang": "ja",
   "start_url": "./",
   "scope": "./",
