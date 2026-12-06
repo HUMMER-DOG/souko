@@ -287,14 +287,16 @@ on('productHistory', (el) => {
 on('zoomPhoto', async (el) => {
   const p = product(el.dataset.id);
   if (!p || !thumbUrl(p)) return;
-  const wait = busy(t('loadingPhoto'));
-  let bytes = null;
-  try {
-    bytes = await db.getPhoto(p.id);
-  } catch (e) {
-    console.warn(e);
-  } finally {
-    wait.close();
+  let bytes = await db.getPhotoCached(p.id, p.photoAt);
+  if (!bytes) {
+    const wait = busy(t('loadingPhoto'));
+    try {
+      bytes = await db.getPhoto(p.id);
+    } catch (e) {
+      console.warn(e);
+    } finally {
+      wait.close();
+    }
   }
   const own = !!bytes;
   const url = own ? URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })) : thumbUrl(p);

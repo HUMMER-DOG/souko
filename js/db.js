@@ -161,11 +161,22 @@ export function deleteProduct(id) {
 }
 
 // 큰 사진 (상세에서 사진을 누를 때만 읽음). 한 번 본 사진은 기기에 남아서 오프라인에서도 보임
-export async function getPhoto(id) {
-  const s = await withTimeout(FS.getDoc(ref('photos', id)), 15000);
-  if (!s.exists()) return null;
-  const full = s.data().full;
+const photoBytes = (s) => {
+  const full = s.exists() ? s.data().full : null;
   return full && typeof full.toUint8Array === 'function' ? full.toUint8Array() : null;
+};
+// 한 번 본 큰 사진은 기기에 남아 있음 (Firebase 오프라인 캐시). 사진이 바뀌지 않았으면 다시 받지 않음
+export async function getPhotoCached(id, photoAt) {
+  try {
+    const s = await FS.getDocFromCache(ref('photos', id));
+    if (photoAt && s.exists() && s.data().updatedAt === photoAt) return photoBytes(s);
+  } catch {
+    /* 기기에 없음 */
+  }
+  return null;
+}
+export async function getPhoto(id) {
+  return photoBytes(await withTimeout(FS.getDoc(ref('photos', id)), 15000));
 }
 
 // 작업 리스트를 한꺼번에 반영. 한 줄이라도 문제가 있으면 아무것도 바뀌지 않음.

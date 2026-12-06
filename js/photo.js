@@ -1,4 +1,4 @@
-// 사진 줄이기 (2.0): 상세용 긴 변 600px(품질 0.7) / 목록용 200px(품질 0.6)
+// 사진 줄이기 (2.0): 상세용 긴 변 600px(품질 0.7) / 목록용 320px(품질 0.75, 2.0.1부터)
 // Firebase 문서 안에 바이트로 저장하므로 작게 만듭니다.
 
 export async function decodeImage(blob) {
@@ -39,13 +39,13 @@ function drawScaled(img, max, quality) {
 }
 
 export const FULL_PX = 600;
-export const THUMB_PX = 200;
+export const THUMB_PX = 320;
 
 export async function processPhoto(file) {
   const { img, url } = await decodeImage(file);
   try {
     const full = await drawScaled(img, FULL_PX, 0.7);
-    const thumb = await drawScaled(img, THUMB_PX, 0.6);
+    const thumb = await drawScaled(img, THUMB_PX, 0.75);
     return { full, thumb };
   } finally {
     URL.revokeObjectURL(url);

@@ -625,6 +625,7 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .login .btn.big { margin-top: 4px; }
 .login-guide { display: flex; gap: 8px; align-items: flex-start; margin-top: 16px; line-height: 1.6; }
 .login-guide .ic { width: 18px; height: 18px; margin-top: 3px; flex: none; }
+.login-guide span { white-space: pre-line; }
 .msg-ic { display: inline-flex; vertical-align: -4px; margin-right: 6px; color: var(--red-ink); }
 
 /* ---------- 2.0: 스태프 목록·관리자 페이지 ---------- */
