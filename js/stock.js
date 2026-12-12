@@ -538,6 +538,7 @@ function releaseFormPhoto() {
   if (f && f.photo && f.photo.url) URL.revokeObjectURL(f.photo.url);
 }
 function renderForm(b) {
+  const thisYear = new Date().getFullYear();
   const f = state.form || (state.form = { mode: 'add' });
   const p = f.mode === 'edit' ? product(f.id) : null;
   if (f.mode === 'edit' && !p) {
@@ -573,10 +574,10 @@ function renderForm(b) {
           <label class="field"><span>${t('priceYen')}</span>
             <input class="input" name="price" inputmode="numeric" pattern="[0-9]*" value="${esc(v.price)}" maxlength="9"></label>
           <div class="field"><span>${t('arrival')}</span>
-            <div class="inline-row"><input class="input" type="date" name="arrival" value="${esc(v.arrival)}" aria-label="${t('arrival')}"><button type="button" class="link" data-act="clearArrival">${t('clear')}</button></div>
+            <div class="inline-row">${dateSelectHtml('arrival', v.arrival, thisYear - 2, thisYear + 1)}<button type="button" class="link" data-act="clearArrival">${t('clear')}</button></div>
             <small class="hint">${t('arrivalHint')}</small></div>
           <div class="field"><span>${t('expiry')}</span>
-            <div class="inline-row"><input class="input" type="date" name="expiry" value="${esc(v.expiry)}" aria-label="${t('expiry')}"><button type="button" class="link" data-act="clearExpiry">${t('clear')}</button></div>
+            <div class="inline-row">${dateSelectHtml('expiry', v.expiry, thisYear - 1, thisYear + 10)}<button type="button" class="link" data-act="clearExpiry">${t('clear')}</button></div>
             <small class="hint expiry-info" id="expiryInfo">${expiryInfoHtml(v.expiry)}</small></div>
           <label class="field"><span>${t('note')}</span>
             <textarea class="input" name="note" rows="3" maxlength="500" placeholder="${t('notePh')}">${esc(v.note)}</textarea></label>
@@ -600,6 +601,49 @@ function renderForm(b) {
     </form>`;
   renderPhotoBox();
 }
+// ---------- 날짜 칸: 연 · 월 · 일 3칸 (2.0.5) ----------
+// 아이폰 기본 달력은 연·월을 고르면 닫혀서 일을 고르려면 다시 눌러야 했음 → 칸 3개로 하나씩 고름
+// 실제 값은 숨은 칸(name=arrival/expiry)에 'YYYY-MM-DD' (셋 다 고르기 전에는 빈칸)
+const daysIn = (y, m) => (y && m ? new Date(y, m, 0).getDate() : 31);
+const opt = (v, label, sel) => `<option value="${v}" ${sel ? 'selected' : ''}>${label}</option>`;
+function dayOptions(y, m, d) {
+  let h = opt('', t('dayUnit'), !d);
+  for (let i = 1; i <= daysIn(y, m); i++) h += opt(i, i + t('dayUnit'), i === d);
+  return h;
+}
+function dateSelectHtml(name, iso, from, to) {
+  const ok = /^\d{4}-\d{2}-\d{2}$/.test(iso || '');
+  const [y, m, d] = ok ? iso.split('-').map(Number) : [0, 0, 0];
+  let ys = opt('', t('yearUnit'), !y);
+  for (let i = Math.min(from, y || from); i <= Math.max(to, y || to); i++) ys += opt(i, i + t('yearUnit'), i === y);
+  let ms = opt('', t('monthUnit'), !m);
+  for (let i = 1; i <= 12; i++) ms += opt(i, i + t('monthUnit'), i === m);
+  return `<div class="dsel" data-date="${name}">
+    <select class="select dsel-y" data-dpart="y" aria-label="${t(name)} ${t('yearUnit')}">${ys}</select>
+    <select class="select dsel-m" data-dpart="m" aria-label="${t(name)} ${t('monthUnit')}">${ms}</select>
+    <select class="select dsel-d" data-dpart="d" aria-label="${t(name)} ${t('dayUnit')}">${dayOptions(y, m, d)}</select>
+    <input type="hidden" name="${name}" value="${ok ? iso : ''}"></div>`;
+}
+function syncDate(box) {
+  const [ys, ms, ds] = box.querySelectorAll('select');
+  const y = Number(ys.value) || 0;
+  const m = Number(ms.value) || 0;
+  let d = Number(ds.value) || 0;
+  // 달이 바뀌어 날 수가 달라지면 일 목록을 다시 만듦 (31일 → 2월이면 28/29일로)
+  if (ds.options.length - 1 !== daysIn(y, m)) {
+    d = Math.min(d, daysIn(y, m));
+    ds.innerHTML = dayOptions(y, m, d);
+  }
+  const pad = (n) => String(n).padStart(2, '0');
+  box.querySelector('input[type=hidden]').value = y && m && d ? `${y}-${pad(m)}-${pad(d)}` : '';
+}
+function clearDate(name) {
+  const box = document.querySelector(`#pform .dsel[data-date="${name}"]`);
+  if (!box) return;
+  box.querySelectorAll('select').forEach((sel) => { sel.value = ''; });
+  syncDate(box);
+}
+
 function captureForm() {
   const form = document.getElementById('pform');
   if (!form || !state.form) return;
@@ -612,15 +656,17 @@ function captureForm() {
 for (const type of ['input', 'change']) {
   document.addEventListener(type, (e) => {
     if (!(e.target instanceof Element) || !e.target.closest('#pform')) return;
+    const dbox = e.target.dataset.dpart ? e.target.closest('.dsel') : null;
+    if (dbox) syncDate(dbox);
     captureForm();
-    if (e.target.name === 'expiry') updateExpiryInfo();
+    if (e.target.name === 'expiry' || (dbox && dbox.dataset.date === 'expiry')) updateExpiryInfo();
     if (e.target.name === 'unit') {
       const q = $('#qtyUnit');
       if (q) q.textContent = unitLabel(e.target.value);
     }
   });
 }
-// 날짜 선택 창은 기기 언어로 나오므로, 고른 날짜를 앱 언어로 한 줄 더 보여 준다
+// 고른 소비기한을 「2027/4/14（あと122日）」처럼 한 줄 더 보여 준다
 function expiryInfoHtml(iso) {
   const st = iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? expiryStatus(iso) : null;
   if (!st) return esc(t('expiryHint'));
@@ -680,13 +726,11 @@ on('removePhoto', () => {
   renderPhotoBox();
 });
 on('clearArrival', () => {
-  const i = document.querySelector('#pform [name=arrival]');
-  if (i) i.value = '';
+  clearDate('arrival');
   captureForm();
 });
 on('clearExpiry', () => {
-  const i = document.querySelector('#pform [name=expiry]');
-  if (i) i.value = '';
+  clearDate('expiry');
   captureForm();
   updateExpiryInfo();
 });

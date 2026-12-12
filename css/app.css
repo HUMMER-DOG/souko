@@ -437,6 +437,10 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .req { font-style: normal; color: var(--red); font-size: 13px; margin-left: 8px; font-weight: 600; }
 .field-err { color: var(--red-ink); font-weight: 600; margin: -8px 0 12px; }
 .inline-row { display: flex; gap: 8px; align-items: center; }
+/* 날짜 연·월·일 3칸 (2.0.5) */
+.dsel { flex: 1; min-width: 0; display: flex; gap: 6px; max-width: 26em; }
+.dsel .select { min-width: 0; flex: 1 1 0; padding: 0 8px; }
+.dsel .dsel-y { flex: 1.4 1 0; }
 .hint { font-size: 14px; color: var(--ink2); margin: 6px 0; }
 .restock-tip { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; padding: 10px 12px; background: var(--blue-wash); border-radius: var(--r); font-size: 14px; line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
 .hint.box { display: flex; gap: 8px; align-items: flex-start; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r); padding: 12px; font-size: 15px; }

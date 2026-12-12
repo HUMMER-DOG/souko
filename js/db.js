@@ -227,7 +227,7 @@ export function applyWorklist(lines) {
         // 재고 0이 된 날 (출력용). 다시 들어오면 지움
         zeroAt: q === 0 ? (p.qty === 0 && p.zeroAt ? p.zeroAt : at) : null,
       };
-      // 재고를 다 쓰면 소비기한·박스 번호·특기사항은 지움 (다시 입고할 때 편집에서 새로 입력). 사진·가격은 남김
+      // 재고를 다 쓰면 입하일·소비기한·특기사항은 지움 (다시 입고할 때 편집에서 새로 입력). 사진·가격은 남김
       if (q === 0) Object.assign(upd, { arrival: null, expiry: null, box: '', note: '' });
       tx.update(ref('products', id), upd);
     }
