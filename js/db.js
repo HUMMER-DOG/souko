@@ -3,7 +3,7 @@
 // 쓰기는 「트랜잭션」으로 해서, 인터넷이 없으면 쌓아 두지 않고 바로 실패합니다 (화면에 알림).
 import { db, FS } from './fb.js';
 import { state } from './core.js';
-import { uid, ymd, randomId } from './util.js';
+import { uid, ymd, randomId, isQty } from './util.js';
 import { blobBytes } from './photo.js';
 import { makeEmail } from './auth.js';
 
@@ -197,10 +197,10 @@ export function applyWorklist(lines) {
       const before = sim.has(p.id) ? sim.get(p.id) : p.qty;
       let after;
       if (ln.type === 'adjust') {
-        if (!Number.isInteger(ln.qty) || ln.qty < 0) throw new WorkError('qty', ln.id);
+        if (!isQty(ln.qty)) throw new WorkError('qty', ln.id);
         after = ln.qty;
       } else {
-        if (!Number.isInteger(ln.qty) || ln.qty < 1) throw new WorkError('qty', ln.id);
+        if (!isQty(ln.qty) || ln.qty < 0.5) throw new WorkError('qty', ln.id);
         if (ln.type === 'out' && ln.qty > before) throw new WorkError('over', ln.id);
         after = ln.type === 'in' ? before + ln.qty : before - ln.qty;
       }

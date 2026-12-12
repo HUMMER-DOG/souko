@@ -10,7 +10,7 @@ import { forgetHistory } from './pages.js';
 import { refreshAdmin } from './admin.js';
 import { lookup, signIn, firstLogin, claim, idOf, getAutoLogin, setAutoLogin, LoginError, MIN_PW } from './auth.js';
 import { t } from './i18n.js';
-import { $, esc } from './util.js';
+import { $, esc, isQty } from './util.js';
 import { ICON } from './icons.js';
 
 if (IS_TEST) console.info('[souko] テスト用 Firebase (souko-test) に接続しています');
@@ -270,7 +270,7 @@ function startData() {
       const { thumb, ...p } = d.data();
       ids.add(d.id);
       setThumb(d.id, p.photoAt || null, thumb && typeof thumb.toUint8Array === 'function' ? thumb.toUint8Array() : null);
-      return { id: d.id, ...p, qty: Number.isInteger(p.qty) ? p.qty : 0, name: String(p.name || '') };
+      return { id: d.id, ...p, qty: isQty(p.qty) ? p.qty : 0, name: String(p.name || '') };
     });
     pruneThumbs(ids);
     const first = !state.productsReady;

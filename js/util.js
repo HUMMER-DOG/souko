@@ -72,6 +72,17 @@ export function toInt(v, max = 9999999) {
   return Math.min(parseInt(s, 10), max);
 }
 
+// 수량 (2.0.2부터 0.5 단위): 전각도 받고, 가장 가까운 0.5로 맞춤. 비어 있으면 null
+export const QTY_STEP = 0.5;
+export function toQty(v, max = 99999) {
+  const s = String(v ?? '').normalize('NFKC').replace(/[^\d.]/g, '');
+  const n = parseFloat(s);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(Math.round(n * 2) / 2, max);
+}
+// 0 이상이고 0.5 단위인 수
+export const isQty = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && Number.isInteger(v * 2);
+
 export function isoLocal(ts) {
   const d = new Date(ts);
   const off = -d.getTimezoneOffset();

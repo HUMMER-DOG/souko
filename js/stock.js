@@ -7,7 +7,7 @@ import {
 } from './core.js';
 import * as db from './db.js';
 import { t } from './i18n.js';
-import { $, esc, uid, yen, fmtDate, fmtTime, fmtDateTime, fmtBytes, fileStamp, expiryStatus, normalize, toInt } from './util.js';
+import { $, esc, uid, yen, fmtDate, fmtTime, fmtDateTime, fmtBytes, fileStamp, expiryStatus, normalize, toInt, toQty, isQty, QTY_STEP } from './util.js';
 import { ICON } from './icons.js';
 import { processPhoto } from './photo.js';
 
@@ -49,7 +49,7 @@ function evaluate() {
     const before = sim.has(p.id) ? sim.get(p.id) : p.qty;
     const q = ln.qty;
     if (ln.type === 'adjust') {
-      if (!Number.isInteger(q) || q < 0) {
+      if (!isQty(q)) {
         res.push({ ln, p, before, err: 'qty' });
         ok = false;
         continue;
@@ -59,7 +59,7 @@ function evaluate() {
       adj++;
       continue;
     }
-    if (!Number.isInteger(q) || q < 1) {
+    if (!isQty(q) || q < QTY_STEP) {
       res.push({ ln, p, before, err: 'qty' });
       ok = false;
       continue;
@@ -151,9 +151,9 @@ function lineHtml(r) {
       <div class="line-name">${esc(name)}${boxChip(p)}</div>
       <div class="line-sub ${r.err ? 'err' : ''}">${subText(r)}</div>
       <div class="line-ctl">
-        <button class="step" data-act="lineStep" data-id="${ln.id}" data-d="-1" aria-label="-1" ${dis}>${ICON.minus}</button>
-        <input class="qty" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${ln.qty ?? ''}" data-input="lineQty" data-change="lineQtyDone" data-id="${ln.id}" aria-label="${t('qty')}" ${dis}>
-        <button class="step" data-act="lineStep" data-id="${ln.id}" data-d="1" aria-label="+1" ${dis}>${ICON.plus}</button>
+        <button class="step" data-act="lineStep" data-id="${ln.id}" data-d="-0.5" aria-label="-0.5" ${dis}>${ICON.minus}</button>
+        <input class="qty" type="text" inputmode="decimal" autocomplete="off" value="${ln.qty ?? ''}" data-input="lineQty" data-change="lineQtyDone" data-id="${ln.id}" aria-label="${t('qty')}" ${dis}>
+        <button class="step" data-act="lineStep" data-id="${ln.id}" data-d="0.5" aria-label="+0.5" ${dis}>${ICON.plus}</button>
         <span class="times">×</span>
         <span class="pricebox">${p && p.price != null ? yen(p.price) : '—'}</span>
         <button class="link" data-act="lineRemove" data-id="${ln.id}">${t('remove')}</button>
@@ -207,8 +207,8 @@ const findLine = (id) => state.worklist.find((l) => l.id === id);
 on('lineStep', (el) => {
   const ln = findLine(el.dataset.id);
   if (!ln) return;
-  const min = ln.type === 'adjust' ? 0 : 1;
-  ln.qty = Math.min(MAX_QTY, Math.max(min, (ln.qty ?? min) + Number(el.dataset.d)));
+  const min = ln.type === 'adjust' ? 0 : QTY_STEP;
+  ln.qty = Math.min(MAX_QTY, Math.max(min, (isQty(ln.qty) ? ln.qty : min) + Number(el.dataset.d)));
   el.parentElement.querySelector('.qty').value = ln.qty;
   saveWorklistSoon();
   refreshWorkStatus();
@@ -216,7 +216,7 @@ on('lineStep', (el) => {
 on('lineQty', (el) => {
   const ln = findLine(el.dataset.id);
   if (!ln) return;
-  ln.qty = toInt(el.value, MAX_QTY);
+  ln.qty = toQty(el.value, MAX_QTY);
   saveWorklistSoon();
   refreshWorkStatus();
 });
@@ -536,7 +536,7 @@ function renderForm(b) {
             <small class="hint">${t(f.mode === 'edit' ? 'unitChangeHint' : 'unitHint')}</small></div>
           ${f.mode === 'add'
             ? `<div class="field"><span>${t('initialQty')}</span>
-                <div class="inline-row"><button type="button" class="step" data-act="formStep" data-d="-1" aria-label="-1">${ICON.minus}</button><input class="qty" name="qty" inputmode="numeric" pattern="[0-9]*" value="${esc(v.qty)}" aria-label="${t('initialQty')}"><button type="button" class="step" data-act="formStep" data-d="1" aria-label="+1">${ICON.plus}</button><span class="qty-unit" id="qtyUnit">${unitLabel(v.unit)}</span></div>
+                <div class="inline-row"><button type="button" class="step" data-act="formStep" data-d="-0.5" aria-label="-0.5">${ICON.minus}</button><input class="qty" name="qty" inputmode="decimal" value="${esc(v.qty)}" aria-label="${t('initialQty')}"><button type="button" class="step" data-act="formStep" data-d="0.5" aria-label="+0.5">${ICON.plus}</button><span class="qty-unit" id="qtyUnit">${unitLabel(v.unit)}</span></div>
                 <small class="hint">${t('initialQtyHint')}</small>
                 <p class="restock-tip"><span aria-hidden="true">💡</span><span>${t('restockTip')}</span></p></div>`
             : `<p class="hint box">${ICON.info}${t('qtyNote')}</p>`}
@@ -638,7 +638,7 @@ on('clearExpiry', () => {
 });
 on('formStep', (el) => {
   const i = document.querySelector('#pform [name=qty]');
-  i.value = Math.min(MAX_QTY, Math.max(0, (toInt(i.value) || 0) + Number(el.dataset.d)));
+  i.value = Math.min(MAX_QTY, Math.max(0, (toQty(i.value) || 0) + Number(el.dataset.d)));
   captureForm();
 });
 on('cancelForm', () => {
@@ -678,7 +678,7 @@ on('saveProduct', async (form) => {
   const wait = busy(t('saving'));
   try {
     if (f.mode === 'add') {
-      id = await db.createProduct(fields, photo || null, toInt(fd.get('qty'), MAX_QTY) || 0);
+      id = await db.createProduct(fields, photo || null, toQty(fd.get('qty'), MAX_QTY) || 0);
     } else {
       await db.updateProduct(f.id, fields, photo);
       id = f.id;

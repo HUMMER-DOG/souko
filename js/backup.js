@@ -6,7 +6,7 @@ import { state } from './core.js';
 import { run } from './db.js';
 import { idOf, DOMAIN } from './auth.js';
 import { getLang } from './i18n.js';
-import { isoLocal, fileStamp, bytesToBase64, base64ToBytes } from './util.js';
+import { isoLocal, fileStamp, bytesToBase64, base64ToBytes, isQty } from './util.js';
 
 export const APP_ID = 'souko';
 export const FORMAT = 2;
@@ -131,14 +131,14 @@ const UNIT_KEYS = ['pcs', 'box', 'bag', 'pack', 'bottle'];
 const EMAIL = new RegExp(`^[a-z0-9]+-[a-z0-9]+@${DOMAIN.replace('.', '[.]')}$`);
 
 const vProduct = (p) => p && isId(p.id) && isStr(p.name) && p.name.trim() !== '' && p.name.length <= 80 &&
-  isInt0(p.qty) && p.qty <= 99999 && UNIT_KEYS.includes(p.unit) && isStr(p.box) && p.box.length <= 40 &&
+  isQty(p.qty) && p.qty <= 99999 && UNIT_KEYS.includes(p.unit) && isStr(p.box) && p.box.length <= 40 &&
   (p.price === null || isInt0(p.price)) && (p.expiry === null || (isStr(p.expiry) && DATE.test(p.expiry))) &&
   isStr(p.note) && typeof p.photo === 'boolean' && isNum(p.createdAt) && isNum(p.updatedAt) &&
   isStr(p.updatedBy) && (p.zeroAt === null || isNum(p.zeroAt)) && Array.isArray(p.recent) && p.recent.length <= 20;
 const vPhoto = (p) => p && isId(p.id) && isStr(p.type) && p.type.startsWith('image/') &&
   isStr(p.data) && p.data.length > 0 && isStr(p.thumb) && p.thumb.length > 0;
 const vEntry = (h) => h && isStr(h.id) && isNum(h.at) && HIST_TYPES.includes(h.type) && isStr(h.productId) &&
-  isStr(h.productName) && Number.isInteger(h.delta) && isInt0(h.before) && isInt0(h.after) &&
+  isStr(h.productName) && isNum(h.delta) && Number.isInteger(h.delta * 2) && isQty(h.before) && isQty(h.after) &&
   isStr(h.memberId) && isStr(h.memberName) && (h.unit === undefined || UNIT_KEYS.includes(h.unit));
 const vDay = (d) => d && isStr(d.day) && DATE.test(d.day) && Array.isArray(d.entries) && d.entries.every(vEntry);
 const vMember = (m) => m && isStr(m.id) && /^[a-z0-9]+$/.test(m.id) && isStr(m.name) && m.name.trim() !== '' &&
