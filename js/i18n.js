@@ -92,6 +92,8 @@ const DICT = {
 
   // 재고 화면
   work: { ja: '作業リスト', ko: '작업 리스트' },
+  addedLine: { ja: '作業リストに追加しました（{type}）', ko: '작업 리스트에 추가했습니다 ({type})' },
+  wbOpen: { ja: '開く', ko: '열기' },
   detail: { ja: '詳細・編集', ko: '상세 및 편집' },
   tabList: { ja: 'リスト', ko: '리스트' },
   tabSearch: { ja: '検索', ko: '검색' },
@@ -189,7 +191,6 @@ const DICT = {
   searchPh: { ja: '商品名・特記事項で検索', ko: '상품명·특이사항으로 검색' },
   sort: { ja: '並び順', ko: '정렬' },
   sortName: { ja: '名前順', ko: '이름순' },
-  sortBox: { ja: '箱番号順', ko: '박스 번호순' },
   sortExpiry: { ja: '期限が近い順', ko: '기한 빠른 순' },
   sortQty: { ja: '在庫が少ない順', ko: '재고 적은 순' },
   sortUpdated: { ja: '最近変更した順', ko: '최근 변경순' },
@@ -208,10 +209,6 @@ const DICT = {
   addTitle: { ja: '商品を追加', ko: '상품 추가' },
   editTitle: { ja: '商品を編集', ko: '상품 편집' },
   name: { ja: '商品名', ko: '상품명' },
-  boxNo: { ja: '箱番号', ko: '박스 번호' },
-  boxNoPh: { ja: '例：12', ko: '예: 12' },
-  boxNoHint: { ja: '倉庫の箱に書いた番号。複数の箱なら「3, 5」のように', ko: '창고 박스에 적어 둔 번호. 박스가 여러 개면 「3, 5」처럼' },
-  boxNoBlank: { ja: '箱番号がなければ、空欄のままで大丈夫です（例：棚に置く商品など）<br>あとから「編集」でいつでも入れられます', ko: '박스 번호가 없으면 비워 두셔도 됩니다 (예: 선반에 두는 상품 등)<br>나중에 「편집」에서 언제든 넣을 수 있습니다' },
   required: { ja: '必須', ko: '필수' },
   nameRequired: { ja: '商品名を入力してください', ko: '상품명을 입력하세요' },
   camera: { ja: 'カメラで撮影', ko: '카메라로 촬영' },

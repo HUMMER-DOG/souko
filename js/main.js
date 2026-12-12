@@ -6,6 +6,7 @@ import {
   openModal, busy, loadWorklist, setThumb, pruneThumbs, memberFrom, isAdmin, tempAdminLeft, modalOpen, closeAllModals,
 } from './core.js';
 import { refreshStock } from './stock.js';
+import * as dbx from './db.js';
 import { forgetHistory } from './pages.js';
 import { refreshAdmin } from './admin.js';
 import { lookup, signIn, firstLogin, claim, idOf, getAutoLogin, setAutoLogin, LoginError, MIN_PW } from './auth.js';
@@ -276,6 +277,7 @@ function startData() {
     const first = !state.productsReady;
     state.productsReady = true;
     if (state.detailId && !ids.has(state.detailId)) state.detailId = null;
+    if (!snap.metadata.fromCache) clearOldBoxNumbers();
     onDataChanged(first);
     forgetHistory();
   }, (e) => console.warn('products', e)));
@@ -306,6 +308,22 @@ async function ensureStaffSelf() {
     if (!(await FS.getDocFromServer(ref)).exists()) await FS.setDoc(ref, { name: me.name, at: Date.now() });
   } catch (e) {
     console.warn('staff self', e);
+  }
+}
+
+// 2.0.3: 박스 번호 기능을 없앰. 예전 번호가 남은 상품이 있으면 관리자 기기에서 비움
+let boxCleaning = false;
+async function clearOldBoxNumbers() {
+  if (boxCleaning || !isAdmin() || !navigator.onLine) return;
+  const ids = state.products.filter((p) => p.box).map((p) => p.id);
+  if (!ids.length) return;
+  boxCleaning = true;
+  try {
+    await dbx.clearBoxNumbers(ids);
+  } catch (e) {
+    console.warn('box clear', e);
+  } finally {
+    boxCleaning = false;
   }
 }
 

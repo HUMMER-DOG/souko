@@ -14,6 +14,32 @@ import { processPhoto } from './photo.js';
 const MAX_QTY = 99999;
 const product = (id) => state.products.find((p) => p.id === id) || null;
 
+// ---------- 아이폰 크기: 한 번에 한 화면 (2.0.3) ----------
+// list = 상품 리스트 전체 (작업이 있으면 아래에 작은 띠) / work = 작업 리스트 전체 / detail = 상세 전체
+// 아이패드·맥은 모양이 그대로 (CSS가 폭 600px 이하에서만 적용)
+const isPhone = () => window.matchMedia('(max-width: 600px)').matches;
+let pane = 'list';
+function setPane(p) {
+  pane = p;
+  if (p === 'work' || p === 'detail') state.leftTab = p;
+}
+function applyPane() {
+  const s = $('.stock');
+  if (!s) return;
+  if (pane === 'work' && !state.worklist.length) pane = 'list';
+  if (pane === 'detail' && !product(state.detailId)) pane = 'list';
+  s.classList.remove('pane-list', 'pane-work', 'pane-detail');
+  s.classList.add(`pane-${pane}`);
+}
+on('paneBack', () => {
+  setPane('list');
+  applyPane();
+});
+on('openWork', () => {
+  setPane('work');
+  renderLeft();
+});
+
 registerScreen('stock', (main) => {
   main.innerHTML = `
     <div class="stock">
@@ -96,6 +122,11 @@ function addLine(id, type) {
   saveWorklist();
   state.leftTab = 'work';
   state.highlight = { id: ln.id, focus: type === 'adjust' };
+  // 아이폰: 재고 수정(숫자 입력이 필요)과 상세 화면에서 누른 것은 작업 리스트를 엶. 나머지는 리스트에 남고 알림만
+  if (isPhone()) {
+    if (type === 'adjust' || pane === 'detail') setPane('work');
+    else toast(t('addedLine', { type: t(type === 'in' ? 'typeIn' : 'typeOut') }));
+  }
   renderLeft();
   renderActions();
 }
@@ -107,6 +138,7 @@ function renderLeft() {
   const tab = state.leftTab;
   const n = state.worklist.length;
   el.innerHTML = `
+    <div class="pane-head"><button class="link pane-back" data-act="paneBack">${ICON.chevLeft}<span>${t('tabList')}</span></button><b>${t(tab === 'work' ? 'work' : 'detail')}</b></div>
     <div class="utabs" role="tablist">
       <button class="utab ${tab === 'work' ? 'on' : ''}" role="tab" aria-selected="${tab === 'work'}" data-act="leftTab" data-tab="work">${t('work')}${n ? `<span class="count">${n}</span>` : ''}</button>
       <button class="utab ${tab === 'detail' ? 'on' : ''}" role="tab" aria-selected="${tab === 'detail'}" data-act="leftTab" data-tab="detail">${t('detail')}</button>
@@ -114,6 +146,7 @@ function renderLeft() {
     <div class="left-body" id="leftBody"></div>`;
   if (tab === 'work') renderWork();
   else renderDetail();
+  applyPane();
 }
 on('leftTab', (el) => {
   state.leftTab = el.dataset.tab;
@@ -126,12 +159,6 @@ const nwParen = (s) => esc(s).replace(/^(.*?)([（(].*)$/, '$1<span class="nw">$
 // 가격·소비기한이 둘 다 비어 있으면 소모품(화장지·일회용 컵 등)으로 표시
 const isSupply = (p) => p.price == null && !p.expiry;
 const expText = (p) => (p.expiry ? fmtDate(p.expiry) : isSupply(p) ? `<span class="supply">${t('supply')}</span>` : t('noExpiry'));
-
-// 박스 번호 표시 (없으면 빈 문자열)
-export function boxChip(p) {
-  const b = p && p.box ? String(p.box).trim() : '';
-  return b ? `<span class="boxno" title="${t('boxNo')} ${esc(b)}">${ICON.box}${esc(b)}</span>` : '';
-}
 
 function subText(r) {
   const type = t(r.ln.type === 'in' ? 'typeIn' : r.ln.type === 'out' ? 'typeOut' : 'typeAdjust');
@@ -148,7 +175,7 @@ function lineHtml(r) {
   const dis = p ? '' : 'disabled';
   return `
     <div class="line ${r.err ? 'err' : ''}" data-line="${ln.id}">
-      <div class="line-name">${esc(name)}${boxChip(p)}</div>
+      <div class="line-name">${esc(name)}</div>
       <div class="line-sub ${r.err ? 'err' : ''}">${subText(r)}</div>
       <div class="line-ctl">
         <button class="step" data-act="lineStep" data-id="${ln.id}" data-d="-0.5" aria-label="-0.5" ${dis}>${ICON.minus}</button>
@@ -252,7 +279,6 @@ function renderDetail() {
       <div class="detail-qty ${p.qty === 0 ? 'zero' : ''}"><span>${t('warehouse')}</span><b>${p.qty}</b><span>${unitLabel(unitOf(p))}</span></div>
       ${p.qty === 0 ? `<div class="nostock">${t('noStock')}</div>` : ''}
       <dl class="kv">
-        <dt>${t('boxNo')}</dt><dd>${p.box ? boxChip(p) : '—'}</dd>
         <dt>${t('price')}</dt><dd>${p.price != null ? yen(p.price) : '—'}</dd>
         <dt>${t('expiry')}</dt><dd class="${st && st.kind === 'expired' ? 'red' : ''}">${expText(p)} ${badgeHtml(st, true)}</dd>
       </dl>
@@ -277,6 +303,8 @@ on('editProduct', (el) => {
   releaseFormPhoto();
   state.form = { mode: 'edit', id: el.dataset.id };
   state.view = 'edit';
+  setPane('list');
+  applyPane();
   renderRightHead();
   renderRightBody();
 });
@@ -303,7 +331,7 @@ on('zoomPhoto', async (el) => {
   if (!url) return;
   // 사진을 누르거나 「閉じる」를 누르면 닫힘
   const m = openModal(`<div class="zoom"><button type="button" class="zoom-img" data-x="z" aria-label="${t('close')}"><img src="${url}" alt="${esc(p.name)}"></button>
-    <div class="zoom-cap"><b>${esc(p.name)}${boxChip(p)}</b><button type="button" class="btn small zoom-close" data-x="z">${ICON.x}${t('close')}</button></div></div>`, {
+    <div class="zoom-cap"><b>${esc(p.name)}</b><button type="button" class="btn small zoom-close" data-x="z">${ICON.x}${t('close')}</button></div></div>`, {
     wide: true,
     onClose: () => { if (own) URL.revokeObjectURL(url); },
   });
@@ -339,6 +367,8 @@ on('view', (el) => {
   }
   if (v === 'add' && !state.form) state.form = { mode: 'add' };
   state.view = v;
+  setPane('list');
+  applyPane();
   renderRightHead();
   renderRightBody();
   if (v === 'search') {
@@ -360,7 +390,7 @@ function renderRightBody() {
 }
 
 // ---------- 필터·정렬 ----------
-const SORTS = [['name', 'sortName'], ['box', 'sortBox'], ['expiry', 'sortExpiry'], ['qty', 'sortQty'], ['updated', 'sortUpdated']];
+const SORTS = [['name', 'sortName'], ['expiry', 'sortExpiry'], ['qty', 'sortQty'], ['updated', 'sortUpdated']];
 function filtered() {
   let a = state.products.slice();
   if (state.filter === 'soon') a = a.filter(isSoon);
@@ -369,7 +399,7 @@ function filtered() {
   else if (state.filter === 'supply') a = a.filter(isSupply);
   if (state.view === 'search') {
     const q = normalize(state.query.trim());
-    if (q) a = a.filter((p) => normalize(`${p.name} ${p.note || ''} ${p.box || ''}`).includes(q));
+    if (q) a = a.filter((p) => normalize(`${p.name} ${p.note || ''}`).includes(q));
   }
   const byName = (x, y) => x.name.localeCompare(y.name, 'ja');
   const exp = (x) => x.expiry || '9999-99-99';
@@ -378,8 +408,6 @@ function filtered() {
     expiry: (x, y) => (exp(x) < exp(y) ? -1 : exp(x) > exp(y) ? 1 : byName(x, y)),
     qty: (x, y) => x.qty - y.qty || byName(x, y),
     updated: (x, y) => y.updatedAt - x.updatedAt,
-    // 박스 번호: 숫자는 숫자 크기대로(2 < 10), 번호 없는 상품은 맨 뒤
-    box: (x, y) => (!x.box - !y.box) || String(x.box || '').localeCompare(String(y.box || ''), 'ja', { numeric: true }) || byName(x, y),
   }[state.sort] || byName;
   return a.sort(cmp);
 }
@@ -414,7 +442,7 @@ on('pickProduct', (el) => {
     { label: t('typeInLong'), onClick: () => addLine(p.id, 'in') },
     { label: t('typeOutLong'), disabled: p.qty === 0, sub: p.qty === 0 ? t('noStock') : '', onClick: () => addLine(p.id, 'out') },
     { label: t('typeAdjust'), onClick: () => addLine(p.id, 'adjust') },
-    { label: t('detail'), onClick: () => { state.detailId = p.id; state.leftTab = 'detail'; renderLeft(); } },
+    { label: t('detail'), onClick: () => { state.detailId = p.id; setPane('detail'); state.leftTab = 'detail'; renderLeft(); } },
   ], () => el.classList.remove('picked'));
 });
 
@@ -427,7 +455,7 @@ function rowHtml(p) {
       ${url
         ? `<button type="button" class="lrow-photo zoomable" data-act="zoomPhoto" data-id="${p.id}" aria-label="${t('zoom')}"><img src="${url}" alt="" loading="lazy"><span class="zoom-ic">${ICON.search}</span></button>`
         : `<span class="lrow-photo">${ICON.image}</span>`}
-      <span class="lrow-main"><span class="lrow-name">${esc(p.name)}${boxChip(p)}</span>${p.note ? `<span class="lrow-note">${ICON.note}<span><b>${t('noteLabel')}</b>${esc(p.note)}</span></span>` : ''}</span>
+      <span class="lrow-main"><span class="lrow-name">${esc(p.name)}</span>${p.note ? `<span class="lrow-note">${ICON.note}<span><b>${t('noteLabel')}</b>${esc(p.note)}</span></span>` : ''}</span>
       <span class="lrow-price">${p.price != null ? yen(p.price) : isSupply(p) ? '' : '—'}</span>
       <span class="lrow-exp ${st && st.kind === 'expired' ? 'red' : ''}">${expText(p)}${badgeHtml(st, true)}</span>
       <span class="lrow-qty">${t('warehouse')} <b>${p.qty}</b>${uSmall(unitOf(p))}</span>
@@ -499,8 +527,8 @@ function renderForm(b) {
     return;
   }
   const v = p
-    ? { name: p.name, box: p.box || '', price: p.price ?? '', expiry: p.expiry ?? '', note: p.note || '', qty: '0', unit: unitOf(p) }
-    : { name: '', box: '', price: '', expiry: '', note: '', qty: '0', unit: 'box' }; // 새 상품의 기본 단위는 箱
+    ? { name: p.name, price: p.price ?? '', expiry: p.expiry ?? '', note: p.note || '', qty: '0', unit: unitOf(p) }
+    : { name: '', price: '', expiry: '', note: '', qty: '0', unit: 'box' }; // 새 상품의 기본 단위는 箱
   // 다른 화면에 다녀오거나 언어를 바꿔도 입력 중인 값이 남도록
   if (f.values) Object.assign(v, f.values);
   b.innerHTML = `
@@ -521,9 +549,6 @@ function renderForm(b) {
           <label class="field"><span>${t('name')}<em class="req">${t('required')}</em></span>
             <input class="input" name="name" value="${esc(v.name)}" maxlength="80" enterkeyhint="next"></label>
           <p class="field-err" id="nameErr" hidden>${t('nameRequired')}</p>
-          <label class="field"><span>${t('boxNo')}</span>
-            <input class="input boxno-input" name="box" value="${esc(v.box)}" maxlength="20" placeholder="${t('boxNoPh')}" enterkeyhint="next">
-            <small class="hint">${t('boxNoHint')}</small><small class="hint boxno-blank">${t('boxNoBlank')}</small></label>
           <label class="field"><span>${t('priceYen')}</span>
             <input class="input" name="price" inputmode="numeric" pattern="[0-9]*" value="${esc(v.price)}" maxlength="9"></label>
           <div class="field"><span>${t('expiry')}</span>
@@ -558,7 +583,7 @@ function captureForm() {
     const el = form.elements.namedItem(n);
     return el ? el.value : '';
   };
-  state.form.values = { name: g('name'), box: g('box'), price: g('price'), expiry: g('expiry'), note: g('note'), qty: g('qty') || '0', unit: g('unit') || 'box' };
+  state.form.values = { name: g('name'), price: g('price'), expiry: g('expiry'), note: g('note'), qty: g('qty') || '0', unit: g('unit') || 'box' };
 }
 for (const type of ['input', 'change']) {
   document.addEventListener(type, (e) => {
@@ -648,7 +673,7 @@ on('cancelForm', () => {
   state.view = 'list';
   if (f && f.mode === 'edit') {
     state.detailId = f.id;
-    state.leftTab = 'detail';
+    setPane('detail');
     renderLeft();
   }
   renderRightHead();
@@ -671,7 +696,7 @@ on('saveProduct', async (form) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) expiry = null;
   const unit = UNITS.includes(String(fd.get('unit'))) ? String(fd.get('unit')) : 'pcs';
   const fields = { name, price: toInt(fd.get('price')), expiry, note: String(fd.get('note') || '').trim(), unit,
-    box: String(fd.get('box') || '').trim().slice(0, 20) };
+    box: '' }; // 박스 번호는 2.0.3에서 없앰 (저장할 때 비움)
   const photo = f.photo === undefined ? undefined : f.photo ? { full: f.photo.full, thumb: f.photo.thumb } : null;
   let id;
   f.saving = true;
@@ -704,7 +729,7 @@ on('saveProduct', async (form) => {
   state.form = null;
   state.view = 'list';
   state.detailId = id;
-  state.leftTab = 'detail';
+  setPane('detail');
   renderMain();
   renderBanners();
 });
@@ -746,10 +771,14 @@ function renderActions() {
   if (!a) return;
   const empty = !state.worklist.length;
   const d = empty ? 'disabled' : '';
+  const n = state.worklist.length;
+  a.classList.toggle('empty', empty);
   a.innerHTML = `
+    <button class="workbar" data-act="openWork">${ICON.grid}<span class="wb-text">${t('work')}<span class="count">${n}</span></span><span class="wb-pts"><b>${empty ? 0 : evaluate().pts}</b> ${t('pts')}</span><span class="wb-open">${t('wbOpen')}${ICON.chevRight}</span></button>
     <button class="btn danger" data-act="clearWork" ${d}>${t('cancelAll')}</button>
     <span class="spacer"></span>
     <button class="btn primary commit" data-act="commitWork" ${d}>${t('commit')}</button>`;
+  applyPane();
 }
 
 on('clearWork', async () => {
@@ -767,7 +796,7 @@ on('commitWork', async () => {
   if (!state.worklist.length) return;
   const ev = evaluate();
   if (!ev.ok) {
-    state.leftTab = 'work';
+    setPane('work');
     renderLeft();
     toast(t('fixRed'));
     return;
@@ -785,7 +814,7 @@ on('commitWork', async () => {
     wait.close();
     if (e && ['deleted', 'qty', 'over'].includes(e.code)) {
       // 다른 사람이 먼저 바꿔서 맞지 않게 됨 → 빨간 줄로 보여 줌
-      state.leftTab = 'work';
+      setPane('work');
       renderLeft();
       renderActions();
       alertDialog({ message: t('changedByOther') });
@@ -805,7 +834,7 @@ on('commitWork', async () => {
 
 function confirmCommit(ev) {
   const rows = ev.res.map((r) => `
-    <li class="sum-row"><span class="htype ${r.ln.type}">${typeLabel(r.ln.type)}</span><span class="sum-name">${esc(r.p.name)}${boxChip(r.p)}</span>
+    <li class="sum-row"><span class="htype ${r.ln.type}">${typeLabel(r.ln.type)}</span><span class="sum-name">${esc(r.p.name)}</span>
     <span class="sum-qty">${r.ln.type === 'adjust' ? '' : r.ln.qty + uSmall(unitOf(r.p))}</span><span class="sum-ba">${r.before} → <b>${r.after}</b>${uSmall(unitOf(r.p))}</span></li>`).join('');
   return confirmDialog({
     title: t('confirmTitle'),
@@ -884,7 +913,7 @@ async function openPrintView(mode) {
   const zeroList = mode === 'zero';
   const cols = zeroList
     ? [['colNo', 8], ['colPhoto', 16], ['colName', 34], ['colQty', 13], ['colPrice', 12], ['colZeroAt', 17]]
-    : [['colNo', 6], ['colPhoto', 13], ['colName', 24], ['boxNo', 9], ['colQty', 10], ['colPrice', 9], ['colExpiry', 13], ['note', 16]];
+    : [['colNo', 6], ['colPhoto', 13], ['colName', 29], ['colQty', 11], ['colPrice', 10], ['colExpiry', 14], ['note', 17]];
 
   // 표의 줄 (미리보기·인쇄와 이미지가 같은 내용을 씀)
   // { sep, note } = 구분 줄 / { url, v: {칸 이름: 글자} } = 상품 줄
@@ -901,7 +930,6 @@ async function openPrintView(mode) {
         v: {
           colNo: String(no),
           colName: p.name,
-          boxNo: p.box || '',
           colQty: `${p.qty}${unitLabel(unitOf(p))}`,
           colPrice: p.price != null ? yen(p.price) : '',
           colExpiry: exp,
@@ -1272,6 +1300,7 @@ export function refreshStock() {
   } else {
     keepScroll('#left .detail', renderDetail);
   }
+  applyPane();
 }
 onPopoverClosed(() => { if (pendingRefresh) refreshStock(); });
 

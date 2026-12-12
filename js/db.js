@@ -146,6 +146,13 @@ export async function updateProduct(id, fields, photo) {
   });
 }
 
+// 2.0.3: 박스 번호를 없앰 — 예전에 넣어 둔 번호를 비움 (관리자 기기에서 한 번)
+export async function clearBoxNumbers(ids) {
+  const b = FS.writeBatch(db);
+  ids.slice(0, 400).forEach((id) => b.update(ref('products', id), { box: '' }));
+  await withTimeout(b.commit(), 20000);
+}
+
 // 상품 삭제 (관리자만 — 보안 규칙이 확인). 이력은 남음
 export function deleteProduct(id) {
   return run(async (tx) => {

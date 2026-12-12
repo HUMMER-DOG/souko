@@ -181,6 +181,9 @@ h1, h2, h3 { margin: 0; }
   .left-foot { padding-bottom: 10px !important; }
 }
 
+/* 아이폰 전용 부분 (평소에는 숨김) */
+.pane-head, .workbar { display: none; }
+
 /* 왼쪽 패널: 밑줄형 탭 */
 .utabs { display: flex; border-bottom: 1px solid var(--line); }
 .utab {
@@ -684,14 +687,6 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 /* 소모품 표시 */
 .supply { display: inline-block; padding: 1px 8px; border-radius: 6px; background: #EEF1F4; color: #3F4650; font-size: 13px; font-weight: 600; line-height: 1.5; }
 
-/* 박스 번호 */
-.boxno { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; padding: 1px 7px; border-radius: 6px; background: var(--blue-wash); color: #0B4A6F; font-size: 14px; font-weight: 600; line-height: 1.5; vertical-align: 2px; white-space: nowrap; }
-.boxno .ic { width: 15px; height: 15px; }
-.kv dd .boxno { margin-left: 0; font-size: 16px; }
-.boxno-input { max-width: 14em; display: block; }
-.boxno-input + .hint { display: block; margin-top: 6px; }
-.hint.boxno-blank { display: block; margin-top: 2px; }
-
 /* ---------- 아이폰 크기 (폭 600px 이하) ---------- */
 @media (max-width: 600px) {
   .topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px; min-height: 50px; padding: var(--sat) 2px 0; }
@@ -707,7 +702,6 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   .banner { padding: 0 2px 0 12px; font-size: 14px; }
   .banner .link { font-size: 14px; padding: 0 8px; }
 
-  .stock { grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr) auto; }
   .right { padding: 8px 8px 0; }
   .right-head { margin-bottom: 8px; }
   .seg button { padding: 0 12px; font-size: 15px; }
@@ -740,6 +734,29 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   .lrow-qty { min-width: 0; font-size: 13px; }
   .lrow-qty b { font-size: 20px; }
   .badge { font-size: 12px; padding: 1px 6px; }
+
+  /* 2.0.3: 한 번에 한 화면 — list(리스트 전체 + 아래 띠) / work(작업 리스트 전체) / detail(상세 전체) */
+  .stock { grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "right" "actions"; }
+  .stock.pane-work, .stock.pane-detail { grid-template-areas: "left" "actions"; }
+  .stock.pane-work .right, .stock.pane-detail .right { display: none; }
+  .stock.pane-list .left { display: none; }
+  .stock.pane-list .actions.empty, .stock.pane-detail .actions { display: none; }
+  .stock.pane-list .actions > :not(.workbar) { display: none; }
+  .stock.pane-list .workbar { display: flex; }
+  .left { border-top: 0; }
+  .utabs { display: none; }
+  .pane-head { display: flex; align-items: center; min-height: 48px; padding: 0 12px 0 0; border-bottom: 1px solid var(--line); }
+  .pane-head b { flex: 1; text-align: center; margin-right: 64px; font-size: 17px; }
+  .pane-back { display: inline-flex; align-items: center; gap: 2px; min-height: 48px; padding: 0 8px 0 4px; font-size: 16px; }
+  .workbar {
+    flex: 1; align-items: center; gap: 10px; min-height: 56px; padding: 0 12px 0 14px;
+    border-radius: var(--r); background: var(--blue); color: #fff; font-size: 17px; font-weight: 600; text-align: left;
+  }
+  .workbar .wb-text { display: inline-flex; align-items: center; gap: 8px; }
+  .workbar .count { min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: #fff; color: var(--blue-ink); font-size: 14px; line-height: 24px; text-align: center; }
+  .workbar .wb-pts { margin-left: auto; font-weight: 400; font-size: 15px; }
+  .workbar .wb-pts b { font-size: 20px; font-weight: 600; }
+  .workbar .wb-open { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border-left: 1px solid rgba(255, 255, 255, .45); }
 
   .searchbar { flex-wrap: wrap; gap: 8px; }
   .searchbar .select { flex: 1; }
