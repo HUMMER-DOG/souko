@@ -7,7 +7,7 @@ import {
 } from './core.js';
 import * as db from './db.js';
 import { t } from './i18n.js';
-import { $, esc, uid, yen, fmtDate, fmtTime, fmtDateTime, fmtBytes, fileStamp, expiryStatus, normalize, toInt, toQty, isQty, QTY_STEP } from './util.js';
+import { $, esc, uid, yen, fmtDate, fmtTime, fmtDateTime, fmtBytes, fileStamp, expiryStatus, normalize, toInt, toQty, isQty, QTY_STEP, ymd } from './util.js';
 import { ICON } from './icons.js';
 import { processPhoto } from './photo.js';
 
@@ -280,6 +280,7 @@ function renderDetail() {
       ${p.qty === 0 ? `<div class="nostock">${t('noStock')}</div>` : ''}
       <dl class="kv">
         <dt>${t('price')}</dt><dd>${p.price != null ? yen(p.price) : '—'}</dd>
+        <dt>${t('arrival')}</dt><dd>${p.arrival ? fmtDate(p.arrival) : '—'}</dd>
         <dt>${t('expiry')}</dt><dd class="${st && st.kind === 'expired' ? 'red' : ''}">${expText(p)} ${badgeHtml(st, true)}</dd>
       </dl>
       <div class="kv-label">${t('note')}</div>
@@ -447,6 +448,27 @@ on('pickProduct', (el) => {
 });
 
 // ---------- 리스트 / 검색 ----------
+// 가격 · 入荷日 · 消費期限 (아이폰은 「入荷」「期限」처럼 짧게, 올해 입하일은 연도 생략 — CSS)
+const lab = (full, short) => `<small class="lm-lab"><span class="lf">${full}</span><span class="ls">${short}</span></small>`;
+function shortDate(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return y === new Date().getFullYear() ? `${m}/${d}` : `${y}/${m}/${d}`;
+}
+function metaHtml(p, st) {
+  const parts = [];
+  if (p.price != null) parts.push(`<span class="lm">${yen(p.price)}</span>`);
+  if (p.arrival) {
+    parts.push(`<span class="lm">${lab(t('arrival'), t('arrivalShort'))}<span class="lf">${fmtDate(p.arrival)}</span><span class="ls">${shortDate(p.arrival)}</span></span>`);
+  }
+  if (p.expiry) {
+    parts.push(`<span class="lm ${st && st.kind === 'expired' ? 'red' : ''}">${lab(t('expiry'), t('expiryShort'))}${fmtDate(p.expiry)}${badgeHtml(st, true)}</span>`);
+  } else if (isSupply(p)) {
+    parts.push(`<span class="lm"><span class="supply">${t('supply')}</span></span>`);
+  } else {
+    parts.push(`<span class="lm">${lab(t('expiry'), t('expiryShort'))}${t('noExpiry')}</span>`);
+  }
+  return parts.join('');
+}
 function rowHtml(p) {
   const st = expiryStatus(p.expiry);
   const url = thumbUrl(p);
@@ -456,8 +478,7 @@ function rowHtml(p) {
         ? `<button type="button" class="lrow-photo zoomable" data-act="zoomPhoto" data-id="${p.id}" aria-label="${t('zoom')}"><img src="${url}" alt="" loading="lazy"><span class="zoom-ic">${ICON.search}</span></button>`
         : `<span class="lrow-photo">${ICON.image}</span>`}
       <span class="lrow-main"><span class="lrow-name">${esc(p.name)}</span>${p.note ? `<span class="lrow-note">${ICON.note}<span><b>${t('noteLabel')}</b>${esc(p.note)}</span></span>` : ''}</span>
-      <span class="lrow-price">${p.price != null ? yen(p.price) : isSupply(p) ? '' : '—'}</span>
-      <span class="lrow-exp ${st && st.kind === 'expired' ? 'red' : ''}">${expText(p)}${badgeHtml(st, true)}</span>
+      <span class="lrow-meta">${metaHtml(p, st)}</span>
       <span class="lrow-qty">${t('warehouse')} <b>${p.qty}</b>${uSmall(unitOf(p))}</span>
     </div>`;
 }
@@ -527,8 +548,8 @@ function renderForm(b) {
     return;
   }
   const v = p
-    ? { name: p.name, price: p.price ?? '', expiry: p.expiry ?? '', note: p.note || '', qty: '0', unit: unitOf(p) }
-    : { name: '', price: '', expiry: '', note: '', qty: '0', unit: 'box' }; // 새 상품의 기본 단위는 箱
+    ? { name: p.name, price: p.price ?? '', arrival: p.arrival ?? '', expiry: p.expiry ?? '', note: p.note || '', qty: '0', unit: unitOf(p) }
+    : { name: '', price: '', arrival: ymd(Date.now()), expiry: '', note: '', qty: '0', unit: 'box' }; // 새 상품의 기본 단위는 箱
   // 다른 화면에 다녀오거나 언어를 바꿔도 입력 중인 값이 남도록
   if (f.values) Object.assign(v, f.values);
   b.innerHTML = `
@@ -551,6 +572,9 @@ function renderForm(b) {
           <p class="field-err" id="nameErr" hidden>${t('nameRequired')}</p>
           <label class="field"><span>${t('priceYen')}</span>
             <input class="input" name="price" inputmode="numeric" pattern="[0-9]*" value="${esc(v.price)}" maxlength="9"></label>
+          <div class="field"><span>${t('arrival')}</span>
+            <div class="inline-row"><input class="input" type="date" name="arrival" value="${esc(v.arrival)}" aria-label="${t('arrival')}"><button type="button" class="link" data-act="clearArrival">${t('clear')}</button></div>
+            <small class="hint">${t('arrivalHint')}</small></div>
           <div class="field"><span>${t('expiry')}</span>
             <div class="inline-row"><input class="input" type="date" name="expiry" value="${esc(v.expiry)}" aria-label="${t('expiry')}"><button type="button" class="link" data-act="clearExpiry">${t('clear')}</button></div>
             <small class="hint expiry-info" id="expiryInfo">${expiryInfoHtml(v.expiry)}</small></div>
@@ -583,7 +607,7 @@ function captureForm() {
     const el = form.elements.namedItem(n);
     return el ? el.value : '';
   };
-  state.form.values = { name: g('name'), price: g('price'), expiry: g('expiry'), note: g('note'), qty: g('qty') || '0', unit: g('unit') || 'box' };
+  state.form.values = { name: g('name'), price: g('price'), arrival: g('arrival'), expiry: g('expiry'), note: g('note'), qty: g('qty') || '0', unit: g('unit') || 'box' };
 }
 for (const type of ['input', 'change']) {
   document.addEventListener(type, (e) => {
@@ -655,6 +679,11 @@ on('removePhoto', () => {
   f.photo = null;
   renderPhotoBox();
 });
+on('clearArrival', () => {
+  const i = document.querySelector('#pform [name=arrival]');
+  if (i) i.value = '';
+  captureForm();
+});
 on('clearExpiry', () => {
   const i = document.querySelector('#pform [name=expiry]');
   if (i) i.value = '';
@@ -694,8 +723,10 @@ on('saveProduct', async (form) => {
   if (!requireOnline()) return;
   let expiry = String(fd.get('expiry') || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) expiry = null;
+  let arrival = String(fd.get('arrival') || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(arrival)) arrival = null;
   const unit = UNITS.includes(String(fd.get('unit'))) ? String(fd.get('unit')) : 'pcs';
-  const fields = { name, price: toInt(fd.get('price')), expiry, note: String(fd.get('note') || '').trim(), unit,
+  const fields = { name, price: toInt(fd.get('price')), arrival, expiry, note: String(fd.get('note') || '').trim(), unit,
     box: '' }; // 박스 번호는 2.0.3에서 없앰 (저장할 때 비움)
   const photo = f.photo === undefined ? undefined : f.photo ? { full: f.photo.full, thumb: f.photo.thumb } : null;
   let id;
@@ -913,7 +944,7 @@ async function openPrintView(mode) {
   const zeroList = mode === 'zero';
   const cols = zeroList
     ? [['colNo', 8], ['colPhoto', 16], ['colName', 34], ['colQty', 13], ['colPrice', 12], ['colZeroAt', 17]]
-    : [['colNo', 6], ['colPhoto', 13], ['colName', 29], ['colQty', 11], ['colPrice', 10], ['colExpiry', 14], ['note', 17]];
+    : [['colNo', 5], ['colPhoto', 13], ['colName', 25], ['colQty', 10], ['colPrice', 9], ['arrival', 12], ['colExpiry', 12], ['note', 14]];
 
   // 표의 줄 (미리보기·인쇄와 이미지가 같은 내용을 씀)
   // { sep, note } = 구분 줄 / { url, v: {칸 이름: 글자} } = 상품 줄
@@ -932,6 +963,7 @@ async function openPrintView(mode) {
           colName: p.name,
           colQty: `${p.qty}${unitLabel(unitOf(p))}`,
           colPrice: p.price != null ? yen(p.price) : '',
+          arrival: p.arrival && !sc.zero ? fmtDate(p.arrival) : '',
           colExpiry: exp,
           colZeroAt: zText,
           note: p.note || '',

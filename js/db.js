@@ -108,6 +108,7 @@ export async function createProduct(fields, photo, qty) {
       unit: fields.unit || 'pcs',
       box: fields.box || '',
       price: fields.price,
+      arrival: fields.arrival ?? null,
       expiry: fields.expiry,
       note: fields.note,
       thumb: ph ? ph.thumb : null,
@@ -227,7 +228,7 @@ export function applyWorklist(lines) {
         zeroAt: q === 0 ? (p.qty === 0 && p.zeroAt ? p.zeroAt : at) : null,
       };
       // 재고를 다 쓰면 소비기한·박스 번호·특기사항은 지움 (다시 입고할 때 편집에서 새로 입력). 사진·가격은 남김
-      if (q === 0) Object.assign(upd, { expiry: null, box: '', note: '' });
+      if (q === 0) Object.assign(upd, { arrival: null, expiry: null, box: '', note: '' });
       tx.update(ref('products', id), upd);
     }
     addToDay(tx, entries, at);
