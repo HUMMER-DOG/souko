@@ -156,9 +156,9 @@ on('leftTab', (el) => {
 // 「入庫（倉庫へ）」를 두 줄로 나눌 때 괄호 앞에서만 나뉘도록
 const nwParen = (s) => esc(s).replace(/^(.*?)([（(].*)$/, '$1<span class="nw">$2</span>');
 
-// 가격·소비기한이 둘 다 비어 있으면 소모품(화장지·일회용 컵 등)으로 표시
-const isSupply = (p) => p.price == null && !p.expiry;
-const expText = (p) => (p.expiry ? fmtDate(p.expiry) : isSupply(p) ? `<span class="supply">${t('supply')}</span>` : t('noExpiry'));
+// 재고가 있는데 소비기한이 비어 있음 = 입력을 빠뜨린 것 (재고 0이면 확정할 때 지워지므로 정상)
+const expiryMissing = (p) => !p.expiry && p.qty > 0;
+const expText = (p) => (p.expiry ? fmtDate(p.expiry) : expiryMissing(p) ? `<span class="red">${t('expiryMissing')}</span>` : '—');
 
 function subText(r) {
   const type = t(r.ln.type === 'in' ? 'typeIn' : r.ln.type === 'out' ? 'typeOut' : 'typeAdjust');
@@ -397,7 +397,6 @@ function filtered() {
   if (state.filter === 'soon') a = a.filter(isSoon);
   else if (state.filter === 'zero') a = a.filter((p) => p.qty === 0);
   else if (state.filter === 'in') a = a.filter((p) => p.qty > 0);
-  else if (state.filter === 'supply') a = a.filter(isSupply);
   if (state.view === 'search') {
     const q = normalize(state.query.trim());
     if (q) a = a.filter((p) => normalize(`${p.name} ${p.note || ''}`).includes(q));
@@ -420,13 +419,12 @@ function filtersHtml() {
     in: ps.filter((p) => p.qty > 0).length,
     zero: ps.filter((p) => p.qty === 0).length,
     soon: ps.filter(isSoon).length,
-    supply: ps.filter(isSupply).length,
   };
   const f = state.filter;
   const chip = (k, label, c, cls = '') =>
     `<button class="chip ${cls} ${f === k ? 'on' : ''}" aria-pressed="${f === k}" data-act="filter" data-f="${k}">${label}${c != null ? `<span class="n">${c}</span>` : ''}</button>`;
-  const note = f === 'soon' ? t('soonNote') : f === 'supply' ? t('supplyNote') : '';
-  return `<div class="filters">${chip('all', t('filterAll'))}${chip('in', t('filterIn'), n.in)}${chip('zero', t('filterZero'), n.zero, n.zero ? 'danger' : '')}${chip('soon', t('filterSoon'), n.soon, n.soon ? 'warn' : '')}${chip('supply', t('filterSupply'), n.supply)}</div>
+  const note = f === 'soon' ? t('soonNote') : '';
+  return `<div class="filters">${chip('all', t('filterAll'))}${chip('in', t('filterIn'), n.in)}${chip('zero', t('filterZero'), n.zero, n.zero ? 'danger' : '')}${chip('soon', t('filterSoon'), n.soon, n.soon ? 'warn' : '')}</div>
     ${note ? `<p class="filter-note">${ICON.info}${note}</p>` : ''}`;
 }
 on('filter', (el) => {
@@ -462,10 +460,8 @@ function metaHtml(p, st) {
   }
   if (p.expiry) {
     parts.push(`<span class="lm ${st && st.kind === 'expired' ? 'red' : ''}">${lab(t('expiry'), t('expiryShort'))}${fmtDate(p.expiry)}${badgeHtml(st, true)}</span>`);
-  } else if (isSupply(p)) {
-    parts.push(`<span class="lm"><span class="supply">${t('supply')}</span></span>`);
-  } else {
-    parts.push(`<span class="lm">${lab(t('expiry'), t('expiryShort'))}${t('noExpiry')}</span>`);
+  } else if (expiryMissing(p)) {
+    parts.push(`<span class="lm red">${lab(t('expiry'), t('expiryShort'))}${t('expiryMissing')}</span>`);
   }
   return parts.join('');
 }
@@ -484,7 +480,7 @@ function rowHtml(p) {
 }
 function emptyRows() {
   if (!state.productsReady) return '<div class="center"><div class="spinner"></div></div>';
-  const byFilter = { soon: 'emptySoon', in: 'emptyIn', zero: 'emptyZero', supply: 'emptySupply' }[state.filter];
+  const byFilter = { soon: 'emptySoon', in: 'emptyIn', zero: 'emptyZero' }[state.filter];
   const searching = state.view === 'search' && state.query.trim();
   return state.products.length
     ? `<div class="empty-note"><p>${t(byFilter && !searching ? byFilter : 'noMatch')}</p></div>`
@@ -967,20 +963,17 @@ async function openPrintView(mode) {
   const byZero = (a, b) => (zeroAt(a) - zeroAt(b)) || byNameP(a, b);
   const stocked = state.products.filter((p) => p.qty > 0);
   const zeros = state.products.filter((p) => p.qty === 0);
-  const main = (list) => list.filter((p) => !isSupply(p));
-  const sup = (list) => list.filter(isSupply);
 
   // 구역: { label?, note?, rows, zero }
   let secs;
   if (mode === 'in') {
-    secs = [{ rows: main(stocked).sort(byExpiryP) }, { label: t('supply'), rows: sup(stocked).sort(byNameP) }];
+    secs = [{ rows: stocked.sort(byExpiryP) }];
   } else if (mode === 'zero') {
-    secs = [{ rows: main(zeros).sort(byZero), zero: true }, { label: t('supply'), rows: sup(zeros).sort(byZero), zero: true }];
+    secs = [{ rows: zeros.sort(byZero), zero: true }];
   } else {
     secs = [
-      { rows: main(stocked).sort(byExpiryP) },
-      { label: t('supply'), rows: sup(stocked).sort(byNameP) },
-      { label: t('filterZero'), note: t('printSecZeroNote'), rows: [...main(zeros).sort(byZero), ...sup(zeros).sort(byZero)], zero: true },
+      { rows: stocked.sort(byExpiryP) },
+      { label: t('filterZero'), note: t('printSecZeroNote'), rows: zeros.sort(byZero), zero: true },
     ];
   }
   secs = secs.filter((sc) => sc.rows.length);
@@ -999,7 +992,7 @@ async function openPrintView(mode) {
     for (const p of sc.rows) {
       no++;
       const zText = zeroAt(p) ? fmtDate(zeroAt(p)) : '';
-      const exp = sc.zero ? (zText ? `${t('zeroShort')}${zText}` : '') : p.expiry ? fmtDate(p.expiry) : isSupply(p) ? '' : t('noExpiry');
+      const exp = sc.zero ? (zText ? `${t('zeroShort')}${zText}` : '') : p.expiry ? fmtDate(p.expiry) : t('expiryMissing');
       lines.push({
         url: thumbUrl(p),
         v: {

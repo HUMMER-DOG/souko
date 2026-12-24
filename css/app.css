@@ -693,8 +693,6 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .filter-note { display: flex; align-items: center; gap: 6px; margin: -2px 0 10px; font-size: 14px; color: var(--ink2); }
 .filter-note .ic { width: 16px; height: 16px; flex: none; }
 
-/* 소모품 표시 */
-.supply { display: inline-block; padding: 1px 8px; border-radius: 6px; background: #EEF1F4; color: #3F4650; font-size: 13px; font-weight: 600; line-height: 1.5; }
 
 /* ---------- 아이폰 크기 (폭 600px 이하) ---------- */
 @media (max-width: 600px) {

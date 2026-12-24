@@ -18,7 +18,7 @@ export const state = {
   offline: false,
   // 재고 화면
   view: 'list', // list | search | add | edit
-  filter: 'all', // all | in | zero | soon | supply
+  filter: 'all', // all | in | zero | soon
   query: '',
   sort: 'name',
   leftTab: 'work', // work | detail
