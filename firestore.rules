@@ -1,12 +1,12 @@
 rules_version = '2';
 
-// ホヘト 倉庫GO — Firestore 보안 규칙 (앱 2.0.4)
+// ホヘト 倉庫GO — Firestore 보안 규칙 (앱 2.0.7)
 // Firebase 사이트 › Firestore Database › 「규칙」 탭에 이 파일 내용을 통째로 붙여 넣고 「게시」를 누릅니다.
 // 가게용(souko)과 테스트용(souko-test)에 똑같이 넣습니다.
 //
 // 서랍(컬렉션)
 //   products 상품 / photos 큰 사진 / history 하루치 이력 / staff 이름 목록(スタッフ一覧)
-//   members 멤버 명단(관리자만) / logins 로그인 이름 → 내부 주소 / meta 설정(마지막 백업, 관리자 넘기기)
+//   members 멤버 명단(관리자만) / logins 로그인 이름 → 내부 주소 / meta 설정(마지막 백업, 관리자 넘기기, 기한 임박 일수)
 // 로그인 주소: 「<멤버ID>-<세대>@souko.invalid」 (메일은 보내지 않는 내부용. 초기화할 때마다 세대가 바뀜)
 
 service cloud.firestore {
@@ -143,13 +143,17 @@ service cloud.firestore {
 
     // ---------- 설정 ----------
     match /meta/{docId} {
-      function okMeta(d) { return d.keys().hasOnly(['lastBackupAt', 'handoverUsed']); }
+      function okMeta(d) {
+        return d.keys().hasOnly(['lastBackupAt', 'handoverUsed', 'soonDays'])
+          // 기한 임박 일수 1~365 (2.0.7부터)
+          && (!('soonDays' in d) || (d.soonDays is int && d.soonDays >= 1 && d.soonDays <= 365));
+      }
       allow read: if isMember();
       allow create: if docId == 'app' && okMeta(request.resource.data) && (
           (isAdmin() && request.resource.data.get('handoverUsed', false) == false)
        || (handoverFlip() && getAfter(docPath('members', myId())).data.role == 'member'));
       allow update: if docId == 'app' && okMeta(request.resource.data) && (
-          (isAdmin() && changed().hasOnly(['lastBackupAt']))
+          (isAdmin() && changed().hasOnly(['lastBackupAt', 'soonDays']))
        || (handoverFlip() && changed().hasOnly(['handoverUsed']) && getAfter(docPath('members', myId())).data.role == 'member'));
     }
   }

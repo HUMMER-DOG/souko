@@ -331,6 +331,9 @@ h1, h2, h3 { margin: 0; }
 
 .right-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .filters { display: flex; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
+/* 리스트: 필터 줄 오른쪽에 순서 메뉴 (자리가 모자라면 아랫줄로) */
+.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.filter-bar .select { height: 44px; margin: 0 0 10px auto; }
 .chip {
   min-height: 44px;
   padding: 0 16px;
@@ -664,6 +667,8 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .handover { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--line2); }
 .temp-bar { display: flex; align-items: center; gap: 10px; max-width: 760px; margin: 0 auto 16px; padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-ink); font-weight: 600; }
 .role-pick { display: grid; gap: 10px; margin-bottom: 10px; }
+.soon-form { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 17px; }
+.soon-form .input { width: 84px; text-align: center; font-weight: 600; }
 .backup-btns { display: grid; gap: 4px; margin-top: 12px; }
 .backup-btns .hint { margin: 2px 0 12px; }
 .backup-btns .hint .ic { width: 16px; height: 16px; vertical-align: -3px; }
@@ -718,6 +723,8 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   .chip { min-height: 40px; padding: 0 12px; font-size: 14px; }
   .filters { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-left: -8px; margin-right: -8px; padding: 0 8px; }
   .filters::-webkit-scrollbar { display: none; }
+  .filter-bar .filters { flex: 0 0 calc(100% + 16px); }
+  .filter-bar .select { height: 36px; margin-bottom: 6px; border: 0; background: transparent; color: var(--blue-ink); padding: 0 4px; }
   .chip { flex: none; }
   .utab { min-height: 44px; font-size: 16px; }
   .left-foot { padding: 6px 12px; }

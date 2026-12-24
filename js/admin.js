@@ -1,7 +1,8 @@
 // 관리자 페이지 (관리자 + 30분 관리자)
 // ① 스태프 관리: 입사 / 역할(영구 관리자만) / 비밀번호 초기화 / 퇴사 / 관리자 넘기기(1번만)
 // ② 백업: 내보내기(관리자) / 불러오기(영구 관리자만, 불러오기 전에 자동 백업)
-// ③ 정보: 상품 수·사진 용량·버전
+// ③ 기한 임박 기준 일수 (관리자)
+// ④ 정보: 상품 수·사진 용량·버전
 // 화면에서 버튼을 숨기는 것과 별도로, Firebase 보안 규칙이 같은 조건을 서버에서 다시 확인합니다.
 import { db, FS } from './fb.js';
 import {
@@ -11,7 +12,7 @@ import {
 import * as dbx from './db.js';
 import { buildBackup, saveBackupFile, readBackup, applyRestore } from './backup.js';
 import { t, setLang } from './i18n.js';
-import { $, esc, fmtDateTime, fmtBytes, nameKey, badName } from './util.js';
+import { $, esc, fmtDateTime, fmtBytes, nameKey, badName, toInt, getSoonDays, setSoonDays, SOON_MAX } from './util.js';
 import { ICON } from './icons.js';
 import { VERSION } from './version.js';
 
@@ -56,11 +57,13 @@ registerScreen('admin', (main) => {
     <div class="page-wrap admin">
       <div id="tempBar"></div>
       <div class="card" id="staffCard"></div>
+      <div class="card" id="soonCard"></div>
       <div class="card" id="backupCard"></div>
       <div class="card" id="infoCard"></div>
     </div>`;
   renderTempBar();
   renderStaffCard();
+  renderSoonCard();
   renderBackupCard();
   renderInfoCard();
   startMembers();
@@ -75,6 +78,7 @@ export function refreshAdmin() {
   }
   renderTempBar();
   renderStaffCard();
+  renderSoonCard();
   renderBackupCard();
   renderInfoCard();
 }
@@ -126,6 +130,51 @@ function renderStaffCard() {
   box.innerHTML = `${head}<div class="mlist">${rows}</div>
     ${isOwner() && !state.handoverUsed ? `<div class="handover"><button class="link" data-act="handover">${ICON.key}${t('handover')}</button></div>` : ''}`;
 }
+
+// ---------- 기한 임박 기준 일수 ----------
+function renderSoonCard(force) {
+  const box = $('#soonCard');
+  if (!box) return;
+  const input = box.querySelector('input');
+  // 입력하는 중이면 다른 데이터가 바뀌어도 지우지 않음
+  if (!force && input && (document.activeElement === input || input.value !== input.defaultValue)) return;
+  const n = getSoonDays();
+  box.innerHTML = `
+    <h2>${t('soonTitle')}</h2>
+    <form class="soon-form" data-submit="saveSoon" autocomplete="off" novalidate>
+      <span>${t('soonBefore')}</span>
+      <input class="input" name="days" value="${n}" inputmode="numeric" maxlength="3" enterkeyhint="done" aria-label="${t('soonTitle')}">
+      <span>${t('soonAfter')}</span>
+      <button class="btn primary" type="submit">${t('save')}</button>
+    </form>
+    <p class="field-err" data-x="err" hidden></p>
+    <p class="hint">${t('soonHint')}</p>`;
+}
+on('saveSoon', async (form) => {
+  if (!isAdmin() || !requireOnline()) return;
+  const input = form.elements.days;
+  const err = $('#soonCard [data-x=err]');
+  const n = toInt(input.value);
+  const bad = n == null || n < 1 || n > SOON_MAX;
+  err.hidden = !bad;
+  err.textContent = bad ? t('soonErr', { max: SOON_MAX }) : '';
+  if (bad) {
+    input.focus();
+    return;
+  }
+  input.blur();
+  if (n !== getSoonDays()) {
+    const wait = busy(t('saving'));
+    try {
+      await dbx.setSoonDaysAll(n);
+      setSoonDays(n);
+    } finally {
+      wait.close();
+    }
+  }
+  renderSoonCard(true);
+  toast(t('saved'));
+});
 
 function renderBackupCard() {
   const box = $('#backupCard');

@@ -20,7 +20,7 @@ export const state = {
   view: 'list', // list | search | add | edit
   filter: 'all', // all | in | zero | soon
   query: '',
-  sort: 'name',
+  sort: 'expiry', // expiry | name | qty | updated
   leftTab: 'work', // work | detail
   detailId: null,
   form: null,

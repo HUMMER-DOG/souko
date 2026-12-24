@@ -294,3 +294,10 @@ export function setLastBackup(ts) {
     tx.set(ref('meta', 'app'), { lastBackupAt: ts }, { merge: true });
   }, { attempts: 2, ms: 20000 });
 }
+
+// 기한 임박 기준 일수 (관리자)
+export function setSoonDaysAll(n) {
+  return run(async (tx) => {
+    tx.set(ref('meta', 'app'), { soonDays: n }, { merge: true });
+  }, { attempts: 2, ms: 20000 });
+}

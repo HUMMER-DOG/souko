@@ -43,15 +43,24 @@ export function daysUntil(expiry) {
   const [y, m, d] = expiry.split('-').map(Number);
   return dayNumber(y, m, d) - todayNumber();
 }
-// expired: 기한 지남 / soon: 기한까지 3개월 미만 / ok
-export const SOON_MONTHS = 3;
+// 기한 임박 기준 일수 (2.0.7부터 관리자 페이지에서 바꿈. 가게 전체가 같은 값 — meta/app 의 soonDays)
+export const SOON_DEFAULT = 90;
+export const SOON_MAX = 365;
+let soonDays = SOON_DEFAULT;
+export const getSoonDays = () => soonDays;
+// 이상한 값이면 기본 90일. 값이 바뀌었으면 true
+export function setSoonDays(v) {
+  const n = Number.isInteger(v) && v >= 1 && v <= SOON_MAX ? v : SOON_DEFAULT;
+  const diff = n !== soonDays;
+  soonDays = n;
+  return diff;
+}
+// expired: 기한 지남 / soon: 남은 날이 기준 일수 이하 / ok
 export function expiryStatus(expiry) {
   const n = daysUntil(expiry);
   if (n == null || Number.isNaN(n)) return null;
   if (n < 0) return { kind: 'expired', days: n };
-  const now = new Date();
-  const limit = dayNumber(now.getFullYear(), now.getMonth() + 1 + SOON_MONTHS, now.getDate()) - todayNumber(now);
-  if (n < limit) return { kind: 'soon', days: n };
+  if (n <= soonDays) return { kind: 'soon', days: n };
   return { kind: 'ok', days: n };
 }
 

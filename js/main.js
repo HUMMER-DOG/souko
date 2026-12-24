@@ -11,7 +11,7 @@ import { forgetHistory } from './pages.js';
 import { refreshAdmin } from './admin.js';
 import { lookup, signIn, firstLogin, claim, idOf, getAutoLogin, setAutoLogin, LoginError, MIN_PW } from './auth.js';
 import { t } from './i18n.js';
-import { $, esc, isQty } from './util.js';
+import { $, esc, isQty, setSoonDays } from './util.js';
 import { ICON } from './icons.js';
 
 if (IS_TEST) console.info('[souko] テスト用 Firebase (souko-test) に接続しています');
@@ -136,6 +136,7 @@ function clearSession() {
     lastBackupAt: null, handoverUsed: false, offline: false,
     view: 'list', filter: 'all', query: '', leftTab: 'work', detailId: null, form: null, highlight: null,
   });
+  setSoonDays(null);
   pruneThumbs(new Set());
   fromCacheSince = 0;
 }
@@ -289,13 +290,15 @@ function startData() {
   }, (e) => console.warn('staff', e)));
   ensureStaffSelf();
 
-  // 설정 (마지막 백업, 관리자 넘기기 사용 여부)
+  // 설정 (마지막 백업, 관리자 넘기기 사용 여부, 기한 임박 일수)
   subs.push(FS.onSnapshot(FS.doc(db, 'meta', 'app'), (snap) => {
     const d = snap.exists() ? snap.data() : {};
     state.lastBackupAt = typeof d.lastBackupAt === 'number' ? d.lastBackupAt : null;
     state.handoverUsed = d.handoverUsed === true;
+    const soonChanged = setSoonDays(d.soonDays);
     renderBanners();
     refreshAdmin();
+    if (soonChanged && state.screen === 'stock') refreshStock();
   }, (e) => console.warn('meta', e)));
 }
 

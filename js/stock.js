@@ -7,7 +7,7 @@ import {
 } from './core.js';
 import * as db from './db.js';
 import { t } from './i18n.js';
-import { $, esc, uid, yen, fmtDate, fmtTime, fmtDateTime, fmtBytes, fileStamp, expiryStatus, normalize, toInt, toQty, isQty, QTY_STEP, ymd } from './util.js';
+import { $, esc, uid, yen, fmtDate, fmtTime, fmtDateTime, fmtBytes, fileStamp, expiryStatus, normalize, toInt, toQty, isQty, QTY_STEP, ymd, getSoonDays } from './util.js';
 import { ICON } from './icons.js';
 import { processPhoto } from './photo.js';
 
@@ -391,7 +391,7 @@ function renderRightBody() {
 }
 
 // ---------- 필터·정렬 ----------
-const SORTS = [['name', 'sortName'], ['expiry', 'sortExpiry'], ['qty', 'sortQty'], ['updated', 'sortUpdated']];
+const SORTS = [['expiry', 'sortExpiry'], ['name', 'sortName'], ['qty', 'sortQty'], ['updated', 'sortUpdated']];
 function filtered() {
   let a = state.products.slice();
   if (state.filter === 'soon') a = a.filter(isSoon);
@@ -409,11 +409,15 @@ function filtered() {
     qty: (x, y) => x.qty - y.qty || byName(x, y),
     updated: (x, y) => y.updatedAt - x.updatedAt,
   }[state.sort] || byName;
-  return a.sort(cmp);
+  // 재고 0은 맨 아래로 (「재고 적은 순」만 0이 맨 위)
+  if (state.sort === 'qty') return a.sort(cmp);
+  return a.sort((x, y) => (x.qty === 0) - (y.qty === 0) || cmp(x, y));
 }
-// 기한 지남 또는 3개월 미만 남음
+const sortSelectHtml = () =>
+  `<select class="select" data-change="sort" aria-label="${t('sort')}">${SORTS.map(([k, l]) => `<option value="${k}" ${state.sort === k ? 'selected' : ''}>${t(l)}</option>`).join('')}</select>`;
+// 기한 지남 또는 기준 일수(관리자 페이지에서 정함) 이하로 남음
 const isSoon = (p) => { const s = expiryStatus(p.expiry); return !!s && s.kind !== 'ok'; };
-function filtersHtml() {
+function filtersHtml(withSort) {
   const ps = state.products;
   const n = {
     in: ps.filter((p) => p.qty > 0).length,
@@ -423,8 +427,9 @@ function filtersHtml() {
   const f = state.filter;
   const chip = (k, label, c, cls = '') =>
     `<button class="chip ${cls} ${f === k ? 'on' : ''}" aria-pressed="${f === k}" data-act="filter" data-f="${k}">${label}${c != null ? `<span class="n">${c}</span>` : ''}</button>`;
-  const note = f === 'soon' ? t('soonNote') : '';
-  return `<div class="filters">${chip('all', t('filterAll'))}${chip('in', t('filterIn'), n.in)}${chip('zero', t('filterZero'), n.zero, n.zero ? 'danger' : '')}${chip('soon', t('filterSoon'), n.soon, n.soon ? 'warn' : '')}</div>
+  const note = f === 'soon' ? t('soonNote', { n: getSoonDays() }) : '';
+  const chips = `<div class="filters">${chip('all', t('filterAll'))}${chip('in', t('filterIn'), n.in)}${chip('zero', t('filterZero'), n.zero, n.zero ? 'danger' : '')}${chip('soon', t('filterSoon'), n.soon, n.soon ? 'warn' : '')}</div>`;
+  return `${withSort ? `<div class="filter-bar">${chips}${sortSelectHtml()}</div>` : chips}
     ${note ? `<p class="filter-note">${ICON.info}${note}</p>` : ''}`;
 }
 on('filter', (el) => {
@@ -488,7 +493,7 @@ function emptyRows() {
 }
 function renderList(b) {
   const items = filtered();
-  b.innerHTML = `${filtersHtml()}<div class="rows">${items.map(rowHtml).join('') || emptyRows()}</div>`;
+  b.innerHTML = `${filtersHtml(true)}<div class="rows">${items.map(rowHtml).join('') || emptyRows()}</div>`;
   showActiveChip(b);
 }
 // 아이폰처럼 좁아서 필터 줄이 옆으로 넘칠 때, 고른 필터가 화면 안에 보이게
@@ -506,7 +511,7 @@ function renderSearch(b) {
     <div class="searchbar">
       <span class="search-ic">${ICON.search}</span>
       <input class="input search" type="search" id="q" value="${esc(state.query)}" placeholder="${t('searchPh')}" data-input="query" enterkeyhint="search" autocomplete="off">
-      <select class="select" data-change="sort" aria-label="${t('sort')}">${SORTS.map(([k, l]) => `<option value="${k}" ${state.sort === k ? 'selected' : ''}>${t(l)}</option>`).join('')}</select>
+      ${sortSelectHtml()}
     </div>
     ${filtersHtml()}
     <div class="rows" id="results"></div>`;
