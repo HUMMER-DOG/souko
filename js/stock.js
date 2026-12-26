@@ -157,13 +157,12 @@ on('leftTab', (el) => {
 const nwParen = (s) => esc(s).replace(/^(.*?)([（(].*)$/, '$1<span class="nw">$2</span>');
 
 // 재고가 있는데 소비기한이 비어 있음 = 입력을 빠뜨린 것 (재고 0이면 확정할 때 지워지므로 정상)
-const expiryMissing = (p) => !p.expiry && p.qty > 0;
 // 店頭未出し (2.0.8): 매장에 한 번도 안 내놓고 창고에만 있는 상품. 出庫하면 자동으로 꺼짐, 재고 0이면 표시하지 않음
 const isUnshelved = (p) => p.unshelved === true && p.qty > 0;
 const shelfBadge = (p) => (isUnshelved(p) ? `<span class="badge shelf">${t('unshelved')}</span>` : '');
 // 수량 숫자의 색: 0 = 빨강, 0.5 = 주황 (마지막 반 박스)
 const qtyClass = (p) => (p.qty === 0 ? 'zero' : p.qty === 0.5 ? 'half' : '');
-const expText = (p) => (p.expiry ? fmtDate(p.expiry) : expiryMissing(p) ? `<span class="red">${t('expiryMissing')}</span>` : '—');
+const expText = (p) => (p.expiry ? fmtDate(p.expiry) : '—');
 
 function subText(r) {
   const type = t(r.ln.type === 'in' ? 'typeIn' : r.ln.type === 'out' ? 'typeOut' : 'typeAdjust');
@@ -411,7 +410,7 @@ function filtered() {
   const q = normalize(state.query.trim());
   if (q) a = a.filter((p) => normalize(`${p.name} ${p.note || ''}`).includes(q));
   const byName = (x, y) => x.name.localeCompare(y.name, 'ja');
-  const exp = (x) => x.expiry || '9999-99-99';
+  const exp = (x) => (x.qty > 0 && x.expiry) || '9999-99-99';
   const cmp = {
     name: byName,
     expiry: (x, y) => (exp(x) < exp(y) ? -1 : exp(x) > exp(y) ? 1 : byName(x, y)),
@@ -425,7 +424,7 @@ function filtered() {
 const sortSelectHtml = () =>
   `<select class="select" data-change="sort" aria-label="${t('sort')}">${SORTS.map(([k, l]) => `<option value="${k}" ${state.sort === k ? 'selected' : ''}>${t(l)}</option>`).join('')}</select>`;
 // 기한 지남 또는 기준 일수(관리자 페이지에서 정함) 이하로 남음
-const isSoon = (p) => { const s = expiryStatus(p.expiry); return !!s && s.kind !== 'ok'; };
+const isSoon = (p) => { const s = p.qty > 0 && expiryStatus(p.expiry); return !!s && s.kind !== 'ok'; };
 function filtersHtml() {
   const ps = state.products;
   const n = {
@@ -469,13 +468,11 @@ function shortDate(iso) {
 function metaHtml(p, st) {
   const parts = [];
   if (p.price != null) parts.push(`<span class="lm">${yen(p.price)}</span>`);
-  if (p.arrival) {
-    parts.push(`<span class="lm">${lab(t('arrival'), t('arrivalShort'))}<span class="lf">${fmtDate(p.arrival)}</span><span class="ls">${shortDate(p.arrival)}</span></span>`);
-  }
-  if (p.expiry) {
-    parts.push(`<span class="lm ${st && st.kind === 'expired' ? 'red' : ''}">${lab(t('expiry'), t('expiryShort'))}${fmtDate(p.expiry)}${badgeHtml(st, true)}</span>`);
-  } else if (expiryMissing(p)) {
-    parts.push(`<span class="lm red">${lab(t('expiry'), t('expiryShort'))}${t('expiryMissing')}</span>`);
+  // 재고 0이면 입하일·기한을 안 보임 (2.0.9). 재고가 있는데 안 넣은 날짜는 이름만 두고 빈칸
+  if (p.qty > 0) {
+    const blank = '<span class="lm-blank"></span>';
+    parts.push(`<span class="lm">${lab(t('arrival'), t('arrivalShort'))}${p.arrival ? `<span class="lf">${fmtDate(p.arrival)}</span><span class="ls">${shortDate(p.arrival)}</span>` : blank}</span>`);
+    parts.push(`<span class="lm ${st && st.kind === 'expired' ? 'red' : ''}">${lab(t('expiry'), t('expiryShort'))}${p.expiry ? fmtDate(p.expiry) + badgeHtml(st, true) : blank}</span>`);
   }
   return parts.join('');
 }
@@ -1016,7 +1013,7 @@ async function openPrintView(mode) {
     for (const p of sc.rows) {
       no++;
       const zText = zeroAt(p) ? fmtDate(zeroAt(p)) : '';
-      const exp = sc.zero ? (zText ? `${t('zeroShort')}${zText}` : '') : p.expiry ? fmtDate(p.expiry) : t('expiryMissing');
+      const exp = sc.zero ? (zText ? `${t('zeroShort')}${zText}` : '') : p.expiry ? fmtDate(p.expiry) : '';
       lines.push({
         url: thumbUrl(p),
         v: {

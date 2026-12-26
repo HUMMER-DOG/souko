@@ -173,7 +173,6 @@ const DICT = {
   arrivalHint: { ja: '倉庫に入った日。新しく登録するときは今日の日付が入っています', ko: '창고에 들어온 날. 새로 등록할 때는 오늘 날짜가 들어가 있습니다' },
   note: { ja: '特記事項', ko: '특이사항' },
   noteLabel: { ja: '特記事項：', ko: '특이사항: ' },
-  expiryMissing: { ja: '未入力', ko: '미입력' },
   expired: { ja: '期限切れ', ko: '기한 지남' },
   daysLeft: { ja: 'あと{n}日', ko: '{n}일 남음' },
   dueToday: { ja: '今日まで', ko: '오늘까지' },
