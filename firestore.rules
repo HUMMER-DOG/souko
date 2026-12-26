@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// ホヘト 倉庫GO — Firestore 보안 규칙 (앱 2.0.7)
+// ホヘト 倉庫GO — Firestore 보안 규칙 (앱 2.0.8)
 // Firebase 사이트 › Firestore Database › 「규칙」 탭에 이 파일 내용을 통째로 붙여 넣고 「게시」를 누릅니다.
 // 가게용(souko)과 테스트용(souko-test)에 똑같이 넣습니다.
 //
@@ -42,10 +42,12 @@ service cloud.firestore {
     // ---------- 재고 ----------
     function okProduct(d) {
       return d.keys().hasOnly(['name', 'qty', 'unit', 'box', 'price', 'arrival', 'expiry', 'note', 'thumb', 'photoAt', 'photoSize',
-                               'createdAt', 'updatedAt', 'updatedBy', 'zeroAt', 'recent'])
+                               'createdAt', 'updatedAt', 'updatedBy', 'zeroAt', 'recent', 'unshelved'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 80
         // 수량은 0.5 단위 (2.0.2부터)
         && d.qty is number && d.qty >= 0 && d.qty <= 99999 && math.floor(d.qty * 2) == d.qty * 2
+        // 店頭未出し 표시 (2.0.8부터)
+        && d.get('unshelved', false) is bool
         && (d.get('thumb', null) == null || (d.thumb is bytes && d.thumb.size() <= 150000));
     }
     match /products/{id} {

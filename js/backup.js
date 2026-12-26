@@ -61,6 +61,7 @@ export async function buildBackup() {
       updatedBy: p.updatedBy || '',
       zeroAt: p.zeroAt ?? null,
       recent: Array.isArray(p.recent) ? p.recent : [],
+      ...(p.unshelved === true ? { unshelved: true } : {}),
     });
     if (thumb) {
       const full = fullById.get(d.id) || thumb;
@@ -135,6 +136,7 @@ const vProduct = (p) => p && isId(p.id) && isStr(p.name) && p.name.trim() !== ''
   isQty(p.qty) && p.qty <= 99999 && UNIT_KEYS.includes(p.unit) && isStr(p.box) && p.box.length <= 40 &&
   (p.price === null || isInt0(p.price)) && (p.expiry === null || (isStr(p.expiry) && DATE.test(p.expiry))) &&
   (p.arrival == null || (isStr(p.arrival) && DATE.test(p.arrival))) &&
+  (p.unshelved === undefined || typeof p.unshelved === 'boolean') &&
   isStr(p.note) && typeof p.photo === 'boolean' && isNum(p.createdAt) && isNum(p.updatedAt) &&
   isStr(p.updatedBy) && (p.zeroAt === null || isNum(p.zeroAt)) && Array.isArray(p.recent) && p.recent.length <= 20;
 const vPhoto = (p) => p && isId(p.id) && isStr(p.type) && p.type.startsWith('image/') &&

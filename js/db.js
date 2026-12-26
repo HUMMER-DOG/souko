@@ -119,6 +119,7 @@ export async function createProduct(fields, photo, qty) {
       updatedBy: state.me.name,
       zeroAt: qty === 0 ? now : null,
       recent: [entry],
+      ...(fields.unshelved ? { unshelved: true } : {}), // 店頭未出し (2.0.8): 켠 상품에만 저장
     });
     if (ph) tx.set(ref('photos', pref.id), { full: ph.full, updatedAt: now });
     addToDay(tx, [entry], now);
@@ -136,6 +137,7 @@ export async function updateProduct(id, fields, photo) {
     const p = snap.data();
     const now = Date.now();
     const upd = { ...fields, updatedAt: now, updatedBy: state.me.name };
+    if (!!p.unshelved === !!fields.unshelved) delete upd.unshelved; // 바뀔 때만 저장
     if (ph) {
       Object.assign(upd, { thumb: ph.thumb, photoAt: now, photoSize: ph.size });
       tx.set(ref('photos', id), { full: ph.full, updatedAt: now });
@@ -229,6 +231,8 @@ export function applyWorklist(lines) {
       };
       // 재고를 다 쓰면 입하일·소비기한·특기사항은 지움 (다시 입고할 때 편집에서 새로 입력). 사진·가격은 남김
       if (q === 0) Object.assign(upd, { arrival: null, expiry: null, box: '', note: '' });
+      // 매장으로 꺼냈거나 창고가 비면 「店頭未出し」는 자동으로 꺼짐
+      if (p.unshelved && (q === 0 || lines.some((l) => l.productId === id && l.type === 'out'))) upd.unshelved = false;
       tx.update(ref('products', id), upd);
     }
     addToDay(tx, entries, at);

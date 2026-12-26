@@ -158,6 +158,11 @@ const nwParen = (s) => esc(s).replace(/^(.*?)([（(].*)$/, '$1<span class="nw">$
 
 // 재고가 있는데 소비기한이 비어 있음 = 입력을 빠뜨린 것 (재고 0이면 확정할 때 지워지므로 정상)
 const expiryMissing = (p) => !p.expiry && p.qty > 0;
+// 店頭未出し (2.0.8): 매장에 한 번도 안 내놓고 창고에만 있는 상품. 出庫하면 자동으로 꺼짐, 재고 0이면 표시하지 않음
+const isUnshelved = (p) => p.unshelved === true && p.qty > 0;
+const shelfBadge = (p) => (isUnshelved(p) ? `<span class="badge shelf">${t('unshelved')}</span>` : '');
+// 수량 숫자의 색: 0 = 빨강, 0.5 = 주황 (마지막 반 박스)
+const qtyClass = (p) => (p.qty === 0 ? 'zero' : p.qty === 0.5 ? 'half' : '');
 const expText = (p) => (p.expiry ? fmtDate(p.expiry) : expiryMissing(p) ? `<span class="red">${t('expiryMissing')}</span>` : '—');
 
 function subText(r) {
@@ -276,7 +281,8 @@ function renderDetail() {
         ${url ? `<img src="${url}" alt="">` : `<span class="ph-empty">${ICON.image}<small>${t('noPhoto')}</small></span>`}
       </button>
       <h2 class="detail-name">${esc(p.name)}</h2>
-      <div class="detail-qty ${p.qty === 0 ? 'zero' : ''}"><span>${t('warehouse')}</span><b>${p.qty}</b><span>${unitLabel(unitOf(p))}</span></div>
+      ${isUnshelved(p) ? `<div class="detail-shelf">${shelfBadge(p)}</div>` : ''}
+      <div class="detail-qty ${qtyClass(p)}"><span>${t('warehouse')}</span><b>${p.qty}</b><span>${unitLabel(unitOf(p))}</span></div>
       ${p.qty === 0 ? `<div class="nostock">${t('noStock')}</div>` : ''}
       <dl class="kv">
         <dt>${t('price')}</dt><dd>${p.price != null ? yen(p.price) : '—'}</dd>
@@ -350,17 +356,27 @@ export function badgeHtml(st, inline) {
 // ---------- 오른쪽: 보기 전환 탭 ----------
 const VIEWS = [
   ['list', 'tabList', 'list'],
-  ['search', 'tabSearch', 'search'],
   ['add', 'tabAdd', 'plus'],
 ];
 function renderRightHead() {
   const h = $('#rightHead');
   if (!h) return;
-  h.innerHTML = `<div class="seg" role="tablist">${VIEWS.map(([v, k, ic]) => `<button class="${state.view === v ? 'on' : ''}" role="tab" aria-selected="${state.view === v}" data-act="view" data-view="${v}">${ICON[ic]}<span>${t(k)}</span></button>`).join('')}<button data-act="printStock">${ICON.print}<span>${t('tabPrint')}</span></button></div>`;
+  h.innerHTML = `<div class="seg" role="tablist">${VIEWS.map(([v, k, ic]) => `<button class="${state.view === v ? 'on' : ''}" role="tab" aria-selected="${state.view === v}" data-act="view" data-view="${v}">${ICON[ic]}<span>${t(k)}</span></button>`).join('')}<button data-act="printStock">${ICON.print}<span>${t('tabPrint')}</span></button></div>${state.view === 'list' ? searchHtml() : ''}`;
+  h.classList.toggle('with-search', state.view === 'list');
+}
+// 검색창 (2.0.8: 검색 탭을 없애고 리스트에 합침). 아이패드는 탭 옆, 아이폰은 탭 아랫줄에 정렬 메뉴와 나란히.
+// 탭 줄에 있어서 다른 기기에서 재고가 바뀌어 리스트를 다시 그려도 입력이 끊기지 않음
+function searchHtml() {
+  return `<div class="searchbar">
+      <span class="search-box"><span class="search-ic">${ICON.search}</span>
+        <input class="input search" type="search" id="q" value="${esc(state.query)}" placeholder="${t('searchPh')}" aria-label="${t('searchPh')}" data-input="query" enterkeyhint="search" autocomplete="off">
+        <button type="button" class="search-x" id="qClear" data-act="clearQuery" aria-label="${t('clear')}" ${state.query ? '' : 'hidden'}>${ICON.x}</button></span>
+      ${sortSelectHtml()}
+    </div>`;
 }
 on('view', (el) => {
   const v = el.dataset.view;
-  if (v === state.view && v !== 'search') return;
+  if (v === state.view) return;
   // 편집 중이던 것은 버리고, 새 상품 추가는 입력한 내용을 남겨 둔다 (다시 '商品追加'를 누르면 이어서)
   if (state.form && state.form.mode === 'edit') {
     releaseFormPhoto();
@@ -372,10 +388,6 @@ on('view', (el) => {
   applyPane();
   renderRightHead();
   renderRightBody();
-  if (v === 'search') {
-    const q = $('#q');
-    if (q) q.focus();
-  }
 });
 
 function renderRightBody() {
@@ -385,8 +397,7 @@ function renderRightBody() {
   b.dataset.view = state.view;
   // 아이폰 크기에서는 상품 추가·편집 중에 작업 리스트를 숨겨 입력 칸을 넓게 씀 (CSS)
   $('.stock')?.classList.toggle('form-mode', state.view === 'add' || state.view === 'edit');
-  if (state.view === 'search') renderSearch(b);
-  else if (state.view === 'add' || state.view === 'edit') renderForm(b);
+  if (state.view === 'add' || state.view === 'edit') renderForm(b);
   else renderList(b);
 }
 
@@ -397,10 +408,8 @@ function filtered() {
   if (state.filter === 'soon') a = a.filter(isSoon);
   else if (state.filter === 'zero') a = a.filter((p) => p.qty === 0);
   else if (state.filter === 'in') a = a.filter((p) => p.qty > 0);
-  if (state.view === 'search') {
-    const q = normalize(state.query.trim());
-    if (q) a = a.filter((p) => normalize(`${p.name} ${p.note || ''}`).includes(q));
-  }
+  const q = normalize(state.query.trim());
+  if (q) a = a.filter((p) => normalize(`${p.name} ${p.note || ''}`).includes(q));
   const byName = (x, y) => x.name.localeCompare(y.name, 'ja');
   const exp = (x) => x.expiry || '9999-99-99';
   const cmp = {
@@ -417,7 +426,7 @@ const sortSelectHtml = () =>
   `<select class="select" data-change="sort" aria-label="${t('sort')}">${SORTS.map(([k, l]) => `<option value="${k}" ${state.sort === k ? 'selected' : ''}>${t(l)}</option>`).join('')}</select>`;
 // 기한 지남 또는 기준 일수(관리자 페이지에서 정함) 이하로 남음
 const isSoon = (p) => { const s = expiryStatus(p.expiry); return !!s && s.kind !== 'ok'; };
-function filtersHtml(withSort) {
+function filtersHtml() {
   const ps = state.products;
   const n = {
     in: ps.filter((p) => p.qty > 0).length,
@@ -429,7 +438,7 @@ function filtersHtml(withSort) {
     `<button class="chip ${cls} ${f === k ? 'on' : ''}" aria-pressed="${f === k}" data-act="filter" data-f="${k}">${label}${c != null ? `<span class="n">${c}</span>` : ''}</button>`;
   const note = f === 'soon' ? t('soonNote', { n: getSoonDays() }) : '';
   const chips = `<div class="filters">${chip('all', t('filterAll'))}${chip('in', t('filterIn'), n.in)}${chip('zero', t('filterZero'), n.zero, n.zero ? 'danger' : '')}${chip('soon', t('filterSoon'), n.soon, n.soon ? 'warn' : '')}</div>`;
-  return `${withSort ? `<div class="filter-bar">${chips}${sortSelectHtml()}</div>` : chips}
+  return `<div class="filter-bar">${chips}${sortSelectHtml()}</div>
     ${note ? `<p class="filter-note">${ICON.info}${note}</p>` : ''}`;
 }
 on('filter', (el) => {
@@ -474,11 +483,11 @@ function rowHtml(p) {
   const st = expiryStatus(p.expiry);
   const url = thumbUrl(p);
   return `
-    <div class="lrow ${p.qty === 0 ? 'zero' : ''}" role="button" tabindex="0" data-act="pickProduct" data-id="${p.id}">
+    <div class="lrow ${qtyClass(p)}" role="button" tabindex="0" data-act="pickProduct" data-id="${p.id}">
       ${url
         ? `<button type="button" class="lrow-photo zoomable" data-act="zoomPhoto" data-id="${p.id}" aria-label="${t('zoom')}"><img src="${url}" alt="" loading="lazy"><span class="zoom-ic">${ICON.search}</span></button>`
         : `<span class="lrow-photo">${ICON.image}</span>`}
-      <span class="lrow-main"><span class="lrow-name">${esc(p.name)}</span>${p.note ? `<span class="lrow-note">${ICON.note}<span><b>${t('noteLabel')}</b>${esc(p.note)}</span></span>` : ''}</span>
+      <span class="lrow-main"><span class="lrow-name">${esc(p.name)} ${shelfBadge(p)}</span>${p.note ? `<span class="lrow-note">${ICON.note}<span><b>${t('noteLabel')}</b>${esc(p.note)}</span></span>` : ''}</span>
       <span class="lrow-meta">${metaHtml(p, st)}</span>
       <span class="lrow-qty">${t('warehouse')} <b>${p.qty}</b>${uSmall(unitOf(p))}</span>
     </div>`;
@@ -486,14 +495,14 @@ function rowHtml(p) {
 function emptyRows() {
   if (!state.productsReady) return '<div class="center"><div class="spinner"></div></div>';
   const byFilter = { soon: 'emptySoon', in: 'emptyIn', zero: 'emptyZero' }[state.filter];
-  const searching = state.view === 'search' && state.query.trim();
+  const searching = state.query.trim();
   return state.products.length
     ? `<div class="empty-note"><p>${t(byFilter && !searching ? byFilter : 'noMatch')}</p></div>`
     : `<div class="empty-note"><p>${t('noProducts')}</p><button class="btn primary" data-act="view" data-view="add">${ICON.plus}${t('tabAdd')}</button></div>`;
 }
 function renderList(b) {
-  const items = filtered();
-  b.innerHTML = `${filtersHtml(true)}<div class="rows">${items.map(rowHtml).join('') || emptyRows()}</div>`;
+  b.innerHTML = `${filtersHtml()}<div class="rows" id="results"></div>`;
+  renderResults();
   showActiveChip(b);
 }
 // 아이폰처럼 좁아서 필터 줄이 옆으로 넘칠 때, 고른 필터가 화면 안에 보이게
@@ -506,18 +515,6 @@ function showActiveChip(b) {
     bar.scrollLeft = left - (bar.clientWidth - on.offsetWidth) / 2;
   }
 }
-function renderSearch(b) {
-  b.innerHTML = `
-    <div class="searchbar">
-      <span class="search-ic">${ICON.search}</span>
-      <input class="input search" type="search" id="q" value="${esc(state.query)}" placeholder="${t('searchPh')}" data-input="query" enterkeyhint="search" autocomplete="off">
-      ${sortSelectHtml()}
-    </div>
-    ${filtersHtml()}
-    <div class="rows" id="results"></div>`;
-  renderResults();
-  showActiveChip(b);
-}
 function renderResults() {
   const r = $('#results');
   if (!r) return;
@@ -526,10 +523,26 @@ function renderResults() {
 }
 on('query', (el) => {
   state.query = el.value;
+  $('#qClear').hidden = !el.value;
   renderResults();
+  $('#results').scrollTop = 0;
+});
+on('clearQuery', () => {
+  state.query = '';
+  const q = $('#q');
+  q.value = '';
+  $('#qClear').hidden = true;
+  renderResults();
+  q.focus();
+});
+// 키보드의 「검색」을 누르면 키보드를 닫음 (글자 변환 중일 때는 그대로)
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing && e.target instanceof Element && e.target.id === 'q') e.target.blur();
 });
 on('sort', (el) => {
   state.sort = el.value;
+  // 정렬 메뉴는 두 곳(아이폰은 검색창 옆, 아이패드는 필터 줄)에 있고 화면 크기에 따라 하나만 보임
+  document.querySelectorAll('[data-change=sort]').forEach((s) => { s.value = state.sort; });
   renderRightBody();
 });
 
@@ -550,8 +563,8 @@ function renderForm(b) {
     return;
   }
   const v = p
-    ? { name: p.name, price: p.price ?? '', arrival: p.arrival ?? '', expiry: p.expiry ?? '', note: p.note || '', qty: '0', unit: unitOf(p) }
-    : { name: '', price: '', arrival: ymd(Date.now()), expiry: '', note: '', qty: '0', unit: 'box' }; // 새 상품의 기본 단위는 箱
+    ? { name: p.name, price: p.price ?? '', arrival: p.arrival ?? '', expiry: p.expiry ?? '', note: p.note || '', qty: '0', unit: unitOf(p), unshelved: p.unshelved === true }
+    : { name: '', price: '', arrival: ymd(Date.now()), expiry: '', note: '', qty: '0', unit: 'box', unshelved: false }; // 새 상품의 기본 단위는 箱
   // 다른 화면에 다녀오거나 언어를 바꿔도 입력 중인 값이 남도록
   if (f.values) Object.assign(v, f.values);
   b.innerHTML = `
@@ -591,6 +604,9 @@ function renderForm(b) {
                 <small class="hint">${t('initialQtyHint')}</small>
                 <p class="restock-tip"><span aria-hidden="true">💡</span><span>${t('restockTip')}</span></p></div>`
             : `<p class="hint box">${ICON.info}${t('qtyNote')}</p>`}
+          <div class="field"><span>${t('shelfField')}</span>
+            <label class="check-opt"><input type="checkbox" name="unshelved" value="1" ${v.unshelved ? 'checked' : ''}><span>${t('shelfCheck')}</span></label>
+            <small class="hint">${t('shelfHint')}</small></div>
         </div>
       </div>
       <div class="pform-foot">
@@ -652,7 +668,8 @@ function captureForm() {
     const el = form.elements.namedItem(n);
     return el ? el.value : '';
   };
-  state.form.values = { name: g('name'), price: g('price'), arrival: g('arrival'), expiry: g('expiry'), note: g('note'), qty: g('qty') || '0', unit: g('unit') || 'box' };
+  state.form.values = { name: g('name'), price: g('price'), arrival: g('arrival'), expiry: g('expiry'), note: g('note'), qty: g('qty') || '0', unit: g('unit') || 'box',
+    unshelved: !!form.elements.namedItem('unshelved')?.checked };
 }
 for (const type of ['input', 'change']) {
   document.addEventListener(type, (e) => {
@@ -772,6 +789,7 @@ on('saveProduct', async (form) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(arrival)) arrival = null;
   const unit = UNITS.includes(String(fd.get('unit'))) ? String(fd.get('unit')) : 'pcs';
   const fields = { name, price: toInt(fd.get('price')), arrival, expiry, note: String(fd.get('note') || '').trim(), unit,
+    unshelved: fd.get('unshelved') === '1',
     box: '' }; // 박스 번호는 2.0.3에서 없앰 (저장할 때 비움)
   const photo = f.photo === undefined ? undefined : f.photo ? { full: f.photo.full, thumb: f.photo.thumb } : null;
   let id;
@@ -801,6 +819,7 @@ on('saveProduct', async (form) => {
     wait.close();
   }
   toast(t(f.mode === 'add' ? 'registered' : 'saved'));
+  if (f.mode === 'add') state.query = ''; // 방금 등록한 상품이 검색어 때문에 안 보이지 않게
   releaseFormPhoto();
   state.form = null;
   state.view = 'list';
@@ -1321,18 +1340,6 @@ async function saveAsImages(mode, head, cols, lines) {
 // ---------- 실시간 반영 ----------
 // 다른 기기에서 재고가 바뀌면 화면을 다시 그림. 입력 중인 칸·상품 추가 화면·말풍선은 건드리지 않음
 let pendingRefresh = false;
-function refreshFilters(b) {
-  const old = b.querySelector('.filters');
-  if (!old) return;
-  const sl = old.scrollLeft;
-  const tmp = document.createElement('div');
-  tmp.innerHTML = filtersHtml();
-  const note = b.querySelector('.filter-note');
-  if (note) note.remove();
-  old.replaceWith(...tmp.childNodes);
-  const nf = b.querySelector('.filters');
-  if (nf) nf.scrollLeft = sl;
-}
 const keepScroll = (sel, draw) => {
   const before = document.querySelector(sel);
   const top = before ? before.scrollTop : 0;
@@ -1350,10 +1357,11 @@ export function refreshStock() {
   const b = $('#rightBody');
   if (b) {
     if (state.view === 'list') {
-      keepScroll('#rightBody .rows', () => renderList(b));
-    } else if (state.view === 'search') {
-      refreshFilters(b);
-      keepScroll('#results', renderResults);
+      const bar = b.querySelector('.filters');
+      const sl = bar ? bar.scrollLeft : 0;
+      keepScroll('#results', () => renderList(b));
+      const nb = b.querySelector('.filters');
+      if (nb) nb.scrollLeft = sl;
     } else if (state.form && state.form.mode === 'edit' && !product(state.form.id) && !state.form.saving) {
       toast(t('errGone'));
       releaseFormPhoto();
