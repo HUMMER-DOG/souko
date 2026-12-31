@@ -14,7 +14,6 @@ export const state = {
   members: null, // 관리자 페이지를 연 동안만 [{ id, name, nameKey, role, state, email, adminUntil }]
   worklist: [],
   lastBackupAt: null,
-  handoverUsed: false,
   offline: false,
   // 재고 화면
   view: 'list', // list | search | add | edit
@@ -46,7 +45,7 @@ export function memberFrom(id, d) {
 }
 
 // ---------- 권한 ----------
-// 영구 관리자 (항상 1명) / 관리자 = 영구 관리자 + 30분 관리자
+// isOwner = 관리자(여러 명 가능) / isAdmin = 관리자 + 30분 관리자
 export const isOwner = () => !!state.me && state.me.role === 'admin';
 export const tempAdminLeft = () => {
   const u = state.me && state.me.role !== 'admin' ? state.me.adminUntil : null;

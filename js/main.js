@@ -133,7 +133,7 @@ function clearSession() {
   sessionEmail = null;
   Object.assign(state, {
     me: null, products: [], productsReady: false, staff: [], members: null, worklist: [],
-    lastBackupAt: null, handoverUsed: false, offline: false,
+    lastBackupAt: null, offline: false,
     view: 'list', filter: 'all', query: '', leftTab: 'work', detailId: null, form: null, highlight: null,
   });
   setSoonDays(null);
@@ -229,7 +229,6 @@ function onRoleChanged() {
   } else if (state.screen === 'home') {
     renderMain();
   } else if (state.screen === 'stock') {
-    // 삭제 버튼(관리자만) 표시가 바뀜
     if (state.view === 'edit') return;
     refreshStock();
   }
@@ -290,11 +289,10 @@ function startData() {
   }, (e) => console.warn('staff', e)));
   ensureStaffSelf();
 
-  // 설정 (마지막 백업, 관리자 넘기기 사용 여부, 기한 임박 일수)
+  // 설정 (마지막 백업, 기한 임박 일수)
   subs.push(FS.onSnapshot(FS.doc(db, 'meta', 'app'), (snap) => {
     const d = snap.exists() ? snap.data() : {};
     state.lastBackupAt = typeof d.lastBackupAt === 'number' ? d.lastBackupAt : null;
-    state.handoverUsed = d.handoverUsed === true;
     const soonChanged = setSoonDays(d.soonDays);
     renderBanners();
     refreshAdmin();

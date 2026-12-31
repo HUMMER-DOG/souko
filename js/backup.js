@@ -244,7 +244,7 @@ export async function readBackup(file) {
   };
 }
 
-// ---------- 불러오기: 서버 데이터를 백업 내용으로 교체 (영구 관리자만) ----------
+// ---------- 불러오기: 서버 데이터를 백업 내용으로 교체 (관리자만) ----------
 // 한 번에 보낼 수 있는 양에 한도가 있어서 여러 번에 나눠 보냅니다.
 const CHUNK_BYTES = 5 * 1024 * 1024; // 한도 10MiB (전송할 때 글자로 바뀌어 커지므로 여유 있게)
 const CHUNK_OPS = 400;
@@ -301,9 +301,12 @@ export async function applyRestore(prep, lastBackupAt, onProgress) {
   }
   for (const s of sv.history) if (!keepDays.has(s.id)) ops.push(delOp(ref('history', s.id)));
 
-  // 스태프 목록 (나는 그대로)
-  const others = d.members.filter((m) => m.id !== me.id && m.nameKey !== me.nameKey);
-  const keepStaff = new Set([me.id, ...others.map((m) => m.id)]);
+  // 스태프 목록 (나와 지금의 다른 관리자는 그대로)
+  const admins = sv.members.filter((s) => s.id === me.id || s.data().role === 'admin');
+  const adminIds = new Set([me.id, ...admins.map((s) => s.id)]);
+  const adminKeys = new Set([me.nameKey, ...admins.map((s) => s.data().nameKey)]);
+  const others = d.members.filter((m) => !adminIds.has(m.id) && !adminKeys.has(m.nameKey));
+  const keepStaff = new Set([...adminIds, ...others.map((m) => m.id)]);
   for (const m of others) ops.push(setOp(ref('staff', m.id), { name: m.name, at: m.createdAt || now }));
   for (const s of sv.staff) if (!keepStaff.has(s.id)) ops.push(delOp(ref('staff', s.id)));
 
@@ -314,10 +317,10 @@ export async function applyRestore(prep, lastBackupAt, onProgress) {
   const keepIds = new Set(others.map((m) => m.id));
   const keepKeys = new Set(others.map((m) => m.nameKey));
   for (const s of sv.members) {
-    if (s.id === me.id || keepIds.has(s.id)) continue;
+    if (adminIds.has(s.id) || keepIds.has(s.id)) continue;
     const key = s.data().nameKey;
     const pair = [delOp(ref('members', s.id))];
-    if (key && !keepKeys.has(key) && key !== me.nameKey) pair.push(delOp(ref('logins', key)));
+    if (key && !keepKeys.has(key) && !adminKeys.has(key)) pair.push(delOp(ref('logins', key)));
     memberOps.push({ n: pair.length, size: 400, apply: (tx) => pair.forEach((o) => o.apply(tx)) });
   }
   for (const m of others) {

@@ -284,13 +284,15 @@ export function setAdminUntil(id, until) {
   }, { attempts: 2, ms: 20000 });
 }
 
-// 관리자 넘기기 (1번만): 대상은 관리자, 나는 일반
-export function handOver(target) {
+// 관리자로 하기(true) / 일반으로 되돌리기(false). 관리자만, 자기 자신은 안 됨
+// 두 관리자가 동시에 서로를 내려도 한쪽만 되도록 내 문서도 같이 확인함
+export function setPermanentAdmin(id, on) {
   return run(async (tx) => {
-    tx.update(ref('members', target.id), { role: 'admin', adminUntil: null });
-    tx.update(ref('members', state.me.id), { role: 'member' });
-    tx.set(ref('meta', 'app'), { handoverUsed: true }, { merge: true });
-  }, { attempts: 2, ms: 20000 });
+    const mine = await tx.get(ref('members', state.me.id));
+    const target = await tx.get(ref('members', id));
+    if (!mine.exists() || mine.data().role !== 'admin' || !target.exists()) throw Object.assign(new Error('role'), { code: 'permission-denied' });
+    tx.update(ref('members', id), { role: on ? 'admin' : 'member', adminUntil: null });
+  }, { attempts: 3, ms: 20000 });
 }
 
 export function setLastBackup(ts) {

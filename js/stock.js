@@ -2,7 +2,7 @@
 import {
   state, registerScreen, on, renderMain, renderBanners, openModal, confirmDialog, alertDialog,
   openPopover, closePopover, popoverOpen, onPopoverClosed, toast, saveWorklist, saveWorklistSoon,
-  thumbUrl, go, reportError, typeLabel, deltaText, busy, requireOnline, isAdmin,
+  thumbUrl, go, reportError, typeLabel, deltaText, busy, requireOnline,
   UNITS, UNIT_CHOICES, unitOf, unitLabel, uSmall,
 } from './core.js';
 import * as db from './db.js';
@@ -607,7 +607,7 @@ function renderForm(b) {
         </div>
       </div>
       <div class="pform-foot">
-        ${f.mode === 'edit' && isAdmin() ? `<button type="button" class="btn danger" data-act="deleteProduct" data-id="${p.id}">${t('deleteProduct')}</button>` : ''}
+        ${f.mode === 'edit' ? `<button type="button" class="btn danger" data-act="deleteProduct" data-id="${p.id}">${t('deleteProduct')}</button>` : ''}
         <span class="spacer"></span>
         <button type="button" class="btn" data-act="cancelForm">${t('cancel')}</button>
         <button type="submit" class="btn primary" id="formSave">${t(f.mode === 'edit' ? 'save' : 'register')}</button>
@@ -828,11 +828,12 @@ on('saveProduct', async (form) => {
 
 on('deleteProduct', async (el) => {
   const p = product(el.dataset.id);
-  if (!p || !isAdmin()) return;
+  if (!p) return;
   if (!requireOnline()) return;
   const ok = await confirmDialog({
     title: t('deleteProduct'),
-    message: t('confirmDelete', { name: p.name }),
+    html: `<p class="msg">${esc(t('confirmDelete', { name: p.name }))}</p>
+      ${p.qty > 0 ? `<div class="warn-box">${ICON.alert}<span>${esc(t('deleteHasStock', { n: p.qty, u: unitLabel(unitOf(p)) }))}</span></div>` : ''}`,
     ok: t('remove'),
     okClass: 'danger',
   });

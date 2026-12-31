@@ -686,7 +686,6 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .st.pending { background: var(--red-bg); color: var(--red-ink); }
 .m-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .m-btns .btn .ic { width: 16px; height: 16px; }
-.handover { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--line2); }
 .temp-bar { display: flex; align-items: center; gap: 10px; max-width: 760px; margin: 0 auto 16px; padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-ink); font-weight: 600; }
 .role-pick { display: grid; gap: 10px; margin-bottom: 10px; }
 .soon-form { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 17px; }

@@ -1,6 +1,6 @@
 // 관리자 페이지 (관리자 + 30분 관리자)
-// ① 스태프 관리: 입사 / 역할(영구 관리자만) / 비밀번호 초기화 / 퇴사 / 관리자 넘기기(1번만)
-// ② 백업: 내보내기(관리자) / 불러오기(영구 관리자만, 불러오기 전에 자동 백업)
+// ① 스태프 관리: 입사 / 역할(관리자만. 일반·30분 관리자·관리자) / 비밀번호 초기화 / 퇴사
+// ② 백업: 내보내기(관리자) / 불러오기(관리자만, 불러오기 전에 자동 백업)
 // ③ 기한 임박 기준 일수 (관리자)
 // ④ 정보: 상품 수·사진 용량·버전
 // 화면에서 버튼을 숨기는 것과 별도로, Firebase 보안 규칙이 같은 조건을 서버에서 다시 확인합니다.
@@ -110,7 +110,7 @@ function renderStaffCard() {
     box.innerHTML = `${head}<div class="center"><div class="spinner"></div><p class="hint">${t('membersLoading')}</p></div>`;
     return;
   }
-  const sorted = list.slice().sort((a, b) => (a.role === 'admin' ? -1 : b.role === 'admin' ? 1 : a.name.localeCompare(b.name, 'ja')));
+  const sorted = list.slice().sort((a, b) => (a.role !== b.role ? (a.role === 'admin' ? -1 : 1) : a.name.localeCompare(b.name, 'ja')));
   const rows = sorted.map((m) => {
     const self = m.id === me.id;
     const other = !self && m.role !== 'admin';
@@ -121,14 +121,14 @@ function renderStaffCard() {
           <div class="m-sub">${roleHtml(m)}<span class="st ${m.state}">${t(m.state === 'pending' ? 'stPending' : 'stActive')}</span></div>
         </div>
         <div class="m-btns">
-          ${other && isOwner() ? `<button class="btn small" data-act="mRole" data-id="${m.id}">${t('role')}</button>` : ''}
+          ${!self && isOwner() ? `<button class="btn small" data-act="mRole" data-id="${m.id}">${t('role')}</button>` : ''}
           ${other ? `<button class="btn small" data-act="mReset" data-id="${m.id}">${ICON.key}${t('resetPw')}</button>` : ''}
           ${other ? `<button class="btn small danger" data-act="mLeave" data-id="${m.id}">${t('leave')}</button>` : ''}
         </div>
       </div>`;
   }).join('');
   box.innerHTML = `${head}<div class="mlist">${rows}</div>
-    ${isOwner() && !state.handoverUsed ? `<div class="handover"><button class="link" data-act="handover">${ICON.key}${t('handover')}</button></div>` : ''}`;
+    ${isOwner() ? `<p class="hint">${t('roleSelfHint')}</p>` : ''}`;
 }
 
 // ---------- 기한 임박 기준 일수 ----------
@@ -260,29 +260,49 @@ on('hire', () => {
   });
 });
 
-// ---------- 역할 (영구 관리자만) ----------
+// ---------- 역할 (관리자만. 30분 관리자는 안 됨) ----------
 on('mRole', (el) => {
   const mem = findMember(el.dataset.id);
   if (!mem || !isOwner()) return;
-  const left = mem.adminUntil && mem.adminUntil > Date.now() ? mem.adminUntil - Date.now() : 0;
+  const perm = mem.role === 'admin';
+  const left = !perm && mem.adminUntil && mem.adminUntil > Date.now() ? mem.adminUntil - Date.now() : 0;
+  const never = mem.state !== 'active'; // 아직 로그인한 적 없는 사람은 관리자로 못 함 (이름만 알면 비밀번호를 정할 수 있어서)
   const m = openModal(`
     <div class="dlg-title">${esc(t('roleTitle', { name: mem.name }))}</div>
     <div class="dlg-body">
       <div class="role-pick">
-        <button class="btn big ${left ? '' : 'sel'}" data-x="member">${left ? '' : ICON.check}${t('roleMember')}</button>
-        <button class="btn big ${left ? 'sel' : ''}" data-x="admin">${left ? ICON.check : ICON.shield}${left ? t('roleTemp', { n: minutesLeft(left) }) : t('roleAdmin30')}</button>
+        <button class="btn big ${left || perm ? '' : 'sel'}" data-x="member">${left || perm ? '' : ICON.check}${t('roleMember')}</button>
+        ${perm ? '' : `<button class="btn big ${left ? 'sel' : ''}" data-x="admin">${left ? ICON.check : ICON.shield}${left ? t('roleTemp', { n: minutesLeft(left) }) : t('roleAdmin30')}</button>`}
+        <button class="btn big ${perm ? 'sel' : ''}" data-x="perm" ${never ? 'disabled' : ''}>${perm ? ICON.check : ICON.shield}${t('rolePerm')}</button>
       </div>
-      <p class="hint">${t('roleAdminCan')}</p>
+      ${never ? `<p class="hint">${t('rolePermNever')}</p>` : ''}
+      ${perm ? '' : `<p class="hint">${t('roleAdminCan')}</p>`}
+      <p class="hint">${t('rolePermCan')}</p>
     </div>
     <div class="dlg-foot"><button class="btn" data-x="c">${t('close')}</button></div>`);
   m.dlg.querySelector('[data-x=c]').onclick = () => m.close();
   m.dlg.querySelector('[data-x=member]').onclick = async () => {
-    if (!left) { m.close(); return; }
+    if (!left && !perm) { m.close(); return; }
     if (!requireOnline()) return;
     m.close();
+    if (perm) {
+      const ok = await confirmDialog({ title: t('roleMember'), message: t('confirmDemote', { name: mem.name }), ok: t('doDemote'), okClass: 'danger' });
+      if (!ok || !requireOnline()) return;
+      await run(() => dbx.setPermanentAdmin(mem.id, false), t('demoteDone', { name: mem.name }));
+      return;
+    }
     await run(() => dbx.setAdminUntil(mem.id, null), t('roleEnded'));
   };
-  m.dlg.querySelector('[data-x=admin]').onclick = async () => {
+  m.dlg.querySelector('[data-x=perm]').onclick = async () => {
+    if (perm) { m.close(); return; }
+    if (!requireOnline()) return;
+    m.close();
+    const ok = await confirmDialog({ title: t('rolePerm'), message: t('confirmPerm', { name: mem.name }), ok: t('doPerm') });
+    if (!ok || !requireOnline()) return;
+    await run(() => dbx.setPermanentAdmin(mem.id, true), t('permDone', { name: mem.name }));
+  };
+  const temp = m.dlg.querySelector('[data-x=admin]');
+  if (temp) temp.onclick = async () => {
     if (left) { m.close(); return; }
     if (!requireOnline()) return;
     m.close();
@@ -327,33 +347,6 @@ on('mLeave', async (el) => {
   const ok = await confirmDialog({ title: t('leave'), message: t('confirmLeave', { name: mem.name }), ok: t('doLeave'), okClass: 'danger' });
   if (!ok || !requireOnline()) return;
   await run(() => dbx.leaveMember(mem), t('leaveDone', { name: mem.name }));
-});
-
-// ---------- 관리자 넘기기 (1번만) ----------
-on('handover', () => {
-  if (!isOwner() || state.handoverUsed || !requireOnline()) return;
-  const cands = (state.members || []).filter((m) => m.id !== state.me.id && m.state === 'active')
-    .sort((a, b) => a.name.localeCompare(b.name, 'ja'));
-  const m = openModal(`
-    <div class="dlg-title">${ICON.key}${t('handover')}</div>
-    <div class="dlg-body">
-      <p class="msg">${t(cands.length ? 'handoverPick' : 'handoverNone')}</p>
-      <div class="staff-grid">${cands.map((c) => `<button class="btn" data-id="${c.id}">${esc(c.name)}</button>`).join('')}</div>
-    </div>
-    <div class="dlg-foot"><button class="btn" data-x="c">${t('cancel')}</button></div>`, { wide: cands.length > 6 });
-  m.dlg.querySelector('[data-x=c]').onclick = () => m.close();
-  m.dlg.querySelectorAll('[data-id]').forEach((b) => {
-    b.onclick = async () => {
-      const target = cands.find((c) => c.id === b.dataset.id);
-      m.close();
-      if (!target) return;
-      const ok = await confirmDialog({ title: t('handover'), message: t('confirmHandover', { name: target.name }), ok: t('handoverDo'), okClass: 'danger' });
-      if (!ok || !requireOnline()) return;
-      if (await run(() => dbx.handOver(target))) {
-        alertDialog({ title: t('handover'), message: t('handoverDone', { name: target.name }), icon: ICON.check, tone: 'ok' });
-      }
-    };
-  });
 });
 
 // ---------- 백업: 내보내기 ----------
@@ -426,7 +419,7 @@ on('exportBackup', async () => {
   toast(t('backupSaved'));
 });
 
-// ---------- 백업: 불러오기 (영구 관리자만) ----------
+// ---------- 백업: 불러오기 (관리자만) ----------
 on('importBackup', () => {
   if (!isOwner() || !requireOnline()) return;
   const m = openModal(`
