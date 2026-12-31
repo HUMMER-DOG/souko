@@ -17,6 +17,8 @@ import { ICON } from './icons.js';
 import { VERSION } from './version.js';
 
 const TEMP_MIN = 30;
+// 관리자는 2명으로 정해져서 「管理者（ずっと）」 주기·내리기를 화면에서 감춤 (2.0.11). 관리자를 바꿔야 하면 true로
+const CAN_CHANGE_ADMINS = false;
 const dev = () => (/iPhone/.test(navigator.userAgent) ? 'iPhone' : 'iPad');
 
 // ---------- 명단 실시간 받기 (이 화면을 여는 동안만) ----------
@@ -121,14 +123,14 @@ function renderStaffCard() {
           <div class="m-sub">${roleHtml(m)}<span class="st ${m.state}">${t(m.state === 'pending' ? 'stPending' : 'stActive')}</span></div>
         </div>
         <div class="m-btns">
-          ${!self && isOwner() ? `<button class="btn small" data-act="mRole" data-id="${m.id}">${t('role')}</button>` : ''}
+          ${(CAN_CHANGE_ADMINS ? !self : other) && isOwner() ? `<button class="btn small" data-act="mRole" data-id="${m.id}">${t('role')}</button>` : ''}
           ${other ? `<button class="btn small" data-act="mReset" data-id="${m.id}">${ICON.key}${t('resetPw')}</button>` : ''}
           ${other ? `<button class="btn small danger" data-act="mLeave" data-id="${m.id}">${t('leave')}</button>` : ''}
         </div>
       </div>`;
   }).join('');
   box.innerHTML = `${head}<div class="mlist">${rows}</div>
-    ${isOwner() ? `<p class="hint">${t('roleSelfHint')}</p>` : ''}`;
+    ${CAN_CHANGE_ADMINS && isOwner() ? `<p class="hint">${t('roleSelfHint')}</p>` : ''}`;
 }
 
 // ---------- 기한 임박 기준 일수 ----------
@@ -265,6 +267,7 @@ on('mRole', (el) => {
   const mem = findMember(el.dataset.id);
   if (!mem || !isOwner()) return;
   const perm = mem.role === 'admin';
+  if (perm && !CAN_CHANGE_ADMINS) return;
   const left = !perm && mem.adminUntil && mem.adminUntil > Date.now() ? mem.adminUntil - Date.now() : 0;
   const never = mem.state !== 'active'; // 아직 로그인한 적 없는 사람은 관리자로 못 함 (이름만 알면 비밀번호를 정할 수 있어서)
   const m = openModal(`
@@ -273,11 +276,11 @@ on('mRole', (el) => {
       <div class="role-pick">
         <button class="btn big ${left || perm ? '' : 'sel'}" data-x="member">${left || perm ? '' : ICON.check}${t('roleMember')}</button>
         ${perm ? '' : `<button class="btn big ${left ? 'sel' : ''}" data-x="admin">${left ? ICON.check : ICON.shield}${left ? t('roleTemp', { n: minutesLeft(left) }) : t('roleAdmin30')}</button>`}
-        <button class="btn big ${perm ? 'sel' : ''}" data-x="perm" ${never ? 'disabled' : ''}>${perm ? ICON.check : ICON.shield}${t('rolePerm')}</button>
+        ${CAN_CHANGE_ADMINS ? `<button class="btn big ${perm ? 'sel' : ''}" data-x="perm" ${never ? 'disabled' : ''}>${perm ? ICON.check : ICON.shield}${t('rolePerm')}</button>` : ''}
       </div>
-      ${never ? `<p class="hint">${t('rolePermNever')}</p>` : ''}
+      ${CAN_CHANGE_ADMINS && never ? `<p class="hint">${t('rolePermNever')}</p>` : ''}
       ${perm ? '' : `<p class="hint">${t('roleAdminCan')}</p>`}
-      <p class="hint">${t('rolePermCan')}</p>
+      ${CAN_CHANGE_ADMINS ? `<p class="hint">${t('rolePermCan')}</p>` : ''}
     </div>
     <div class="dlg-foot"><button class="btn" data-x="c">${t('close')}</button></div>`);
   m.dlg.querySelector('[data-x=c]').onclick = () => m.close();
@@ -293,7 +296,8 @@ on('mRole', (el) => {
     }
     await run(() => dbx.setAdminUntil(mem.id, null), t('roleEnded'));
   };
-  m.dlg.querySelector('[data-x=perm]').onclick = async () => {
+  const permBtn = m.dlg.querySelector('[data-x=perm]');
+  if (permBtn) permBtn.onclick = async () => {
     if (perm) { m.close(); return; }
     if (!requireOnline()) return;
     m.close();
